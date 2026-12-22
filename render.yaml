@@ -49,7 +49,9 @@ services:
     # visit. A paid plan keeps large jobs going.
     plan: free
     buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
-    startCommand: npm start
+    # Node.js does not limit its own memory to the server's. Without these two options, Activity Dates
+    # with 60,000 activities went over 512 MB and was stopped.
+    startCommand: node --max-old-space-size-percentage=55 --max-semi-space-size=8 server.js
     healthCheckPath: /health   # does not touch the database, so Neon can sleep
     envVars:
       - key: NODE_VERSION

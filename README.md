@@ -117,6 +117,9 @@ Good to know:
 
 - Render's free service sleeps after 15 minutes without visits. A job that is running then waits, and
   goes on from its last saved step at the next visit. Use a paid plan for large jobs.
+- Large jobs take time, because Brightspace is asked gently. With 5,000 rows on a simulated Brightspace:
+  Course Creator 7 minutes, Course Copy 7, Course Deployer 18 with 50 sources (about 100 with one
+  source, because its replicas go one after the other), Activity Dates 42 with three activities per course.
 - Neon's free database sleeps when idle. `/health` does not use it, so the health check does not keep
   it awake. `/health/database` checks it on request.
 - `D2L_API_ALLOWED_ROLES` is `Administrator` in `render.yaml`. The tools act as the service user, so
