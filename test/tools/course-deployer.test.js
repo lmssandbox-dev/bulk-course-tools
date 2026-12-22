@@ -244,3 +244,15 @@ test('deployment preview looks up each code once, excludes unusable rows and dep
  await engine.execute(job,async()=>{},async()=>{});assert.deepEqual(sent,[['1','2','3']]);assert.match(report(job),/invalid","notAttempted/);
  assert.match((await run('S,T\nU,T')).rows[0].message,/different sources/);assert.match((await run('S,T\nT,U')).rows[0].message,/cannot also be a deployment target/);
 });
+
+test('the progress bar moves while a batch is made inactive, before any replica is finished',()=>{
+ const deployer=require('../../src/tools/course-deployer/jobs').createDeploymentJobs({client:{},enabled:()=>true}),{jobProgress}=require('../../src/jobs/progress');
+ const tool={jobs:deployer,counts:job=>{const {total,...byStatus}=job.deploymentSummary;return {total,processed:total-byStatus.pending,byStatus,steps:job.deploymentSteps};}};
+ const target=(id,fields)=>({orgUnitId:String(id),...fields}),off={deactivation:{status:'updated'}},on={...off,activation:{status:'updated'}};
+ const progressOf=tasks=>{const job={status:'running',confirmedAt:1,deploymentStep3StartedAt:0,deploymentStep3ProgressAt:100000,tasks};deployer.summarize(job);return jobProgress(job,tool,100000);};
+ const range=(n,fields)=>Array.from({length:n},(_,i)=>target(i,fields));
+ const preparing=progressOf([{targets:[...range(50,off),...range(50,{}).map((t,i)=>({...t,orgUnitId:String(50+i)}))]}]);
+ assert.deepEqual([preparing.processed,preparing.total,preparing.percent,preparing.remainingMs],[0,100,25,300000]);
+ const done=progressOf([{targets:range(100,on),result:{status:'submitted'}}]);
+ assert.deepEqual([done.processed,done.percent],[100,100]);
+});

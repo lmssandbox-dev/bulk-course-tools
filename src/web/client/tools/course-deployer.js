@@ -20,6 +20,7 @@ export default {
   },
   running: total => count(total, 'Deploying to {0} replica course', 'Deploying to {0} replica courses'),
   finished: (c, total) => t('{0} of {1} replicas were deployed and are active', number(c.done), number(total)),
+  runningHint: 'Each replica is made inactive, receives the source course, and is made active again.',
   progress: (done, total) => t('{0} of {1} replicas', number(done), number(total)),
   labels: { done: 'Deployed', waiting: 'Waiting' },
   group: { of: line => line.source, summary: lines => count(lines.length, '{0} replica on this page', '{0} replicas on this page') },

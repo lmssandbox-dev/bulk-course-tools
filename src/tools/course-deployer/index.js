@@ -19,7 +19,7 @@ module.exports = function createCourseDeployer({ api, courseCodes, database, job
     canConfirm: enabled,
     counts(job) {
       const { total = 0, ...byStatus } = job.deploymentSummary ?? {};
-      return { total, processed: total - (byStatus.pending || 0), byStatus };
+      return { total, processed: total - (byStatus.pending || 0), byStatus, steps: job.deploymentSteps };
     },
     copyMonitor: createCopyMonitor({ store: copyChecks, loadJob: jobStore.get, api: api.client, leRoot: api.leRoot }),
     beforeReport: job => copyChecks.attach(job),

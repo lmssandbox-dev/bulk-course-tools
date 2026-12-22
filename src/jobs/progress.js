@@ -13,6 +13,9 @@ function jobProgress(job, tool, time = Date.now()) {
   const processed = planning ? Number(job.progress?.processed) || 0 : counts.processed;
   const total = planning ? Number(job.progress?.total) || 0 : counts.total;
 
+  // What the bar shows. A tool whose items take several steps counts those, so the bar keeps moving.
+  const steps = counts?.steps ?? { done: processed, total };
+
   const active = ['planning', 'running'].includes(job.status);
   const startedAt = job[`${prefix}StartedAt`], lastAt = job[`${prefix}ProgressAt`];
   const until = active ? time : Number.isFinite(lastAt) ? lastAt : startedAt;
@@ -21,16 +24,16 @@ function jobProgress(job, tool, time = Date.now()) {
 
   // No estimate from the first few items: it would jump around.
   let remainingMs = null;
-  if (active && !paused && processed < total && elapsedMs >= 15000) {
+  if (active && !paused && steps.done < steps.total && elapsedMs >= 15000) {
     // Reading activities takes a different time for each course, so Activity Dates measures its own rate.
     const measured = planning && job.progress.phase !== 'codes';
-    const rate = measured ? (Number(job[`${prefix}SampleCount`]) >= 3 ? Number(job[`${prefix}RatePerMs`]) || 0 : 0) : processed >= 20 ? processed / elapsedMs : 0;
-    if (rate > 0) remainingMs = Math.round((total - processed) / rate);
+    const rate = measured ? (Number(job[`${prefix}SampleCount`]) >= 3 ? Number(job[`${prefix}RatePerMs`]) || 0 : 0) : steps.done >= 20 ? steps.done / elapsedMs : 0;
+    if (rate > 0) remainingMs = Math.round((steps.total - steps.done) / rate);
   }
   return {
     step: planning ? 'preview' : checking ? 'check' : job.operation || 'execution',
     phase: job.progress?.phase ?? null, processed, total,
-    percent: total ? Math.min(100, Math.floor(processed * 100 / total)) : 0,
+    percent: steps.total ? Math.min(100, Math.floor(steps.done * 100 / steps.total)) : 0,
     counts: counts?.byStatus ?? null, elapsedMs, remainingMs, paused,
   };
 }

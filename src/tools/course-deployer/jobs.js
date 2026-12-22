@@ -2,7 +2,7 @@
 const {parse}=require('csv-parse/sync');
 const {pool}=require('../../shared/pool');
 const {canActivateTarget,targetStatus}=require('./outcomes');
-const {countReplicas}=require('./progress');
+const {countReplicas,countSteps}=require('./progress');
 const HEADERS=['SourceOrgUnitCode','ReplicaOrgUnitCode'];
 const invalid=message=>Object.assign(new Error(message),{code:'INVALID_CSV'});
 function parseDeploymentCsv(text){
@@ -25,7 +25,7 @@ const CANCELLED='Cancellation completed. Saved deployment and activation outcome
 function createDeploymentJobs({client,enabled,courseCodes,now=Date.now}){
  return {
   timers:['deploymentStep2','deploymentStep3'],
-  summarize(job){job.deploymentSummary=countReplicas(job.tasks);},
+  summarize(job){job.deploymentSummary=countReplicas(job.tasks);job.deploymentSteps=countSteps(job.tasks);},
   create:({csv})=>({rows:parseDeploymentCsv(csv)}),
   interrupt(job){
    if(job.operation==='activate'){

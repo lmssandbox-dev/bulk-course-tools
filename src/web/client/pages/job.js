@@ -106,12 +106,13 @@ class Job extends Page {
     return c.out ? t('No row is ready. The reasons are below.') : serverText(this.job.message) || t('Nothing was found to change.');
   }
   #running() {
-    const { tool, job } = this, { processed, total, remainingMs, elapsedMs, counts, paused } = job.progress, bad = (counts?.failed ?? 0) + (counts?.uncertain ?? 0);
+    const { tool, job } = this, { processed, total, percent, remainingMs, elapsedMs, counts, paused } = job.progress, bad = (counts?.failed ?? 0) + (counts?.uncertain ?? 0);
     const checking = job.operation === 'check', stopping = Boolean(job.cancelRequestedAt);
     return html`${this.#head(checking ? t('Asking Brightspace how the copies ended') : tool.running(total), t('You can leave this page. The job keeps running and stays in Reports.'), checking || job.operation ? nothing : html`<d2l-button ?disabled=${this.busy || stopping} @click=${() => this.confirm('stop')}>${stopping ? t('Stopping…') : t('Stop job')}</d2l-button>`)}
       ${steps(tool.steps, 2)}
       ${paused ? alert('warning', t('There has been no progress for some minutes. The job continues by itself when the server or Brightspace answers again.')) : nothing}
-      <section class="box stack"><d2l-progress label=${[tool.progress(processed, total), remainingMs ? t('about {0} left', duration(remainingMs)) : ''].filter(Boolean).join(', ')} value=${processed} max=${Math.max(1, total)}></d2l-progress>
+      <section class="box stack"><d2l-progress label=${[tool.progress(processed, total), remainingMs ? t('about {0} left', duration(remainingMs)) : ''].filter(Boolean).join(', ')} value=${percent} max="100"></d2l-progress>
+        ${tool.runningHint && !job.operation ? html`<p class="d2l-body-small">${t(tool.runningHint)}</p>` : nothing}
         ${checking ? nothing : html`<div class="stats">${stat(Math.max(0, processed - bad), t(tool.labels.done))}${stat(bad, t('Needs attention'))}${stat(Math.max(0, total - processed), t('Waiting'))}${stat(duration(elapsedMs), t('Time so far'))}</div>`}</section>
       ${bad && this.results?.items.length ? html`<section class="stack"><h2 class="d2l-heading-2">${t('Problems so far')}</h2>${this.#table(this.results.items, 'attention')}</section>` : nothing}
       <d2l-floating-buttons><div class="row"><a class="button" href="#/">${t('Back to all tools')}</a></div></d2l-floating-buttons>

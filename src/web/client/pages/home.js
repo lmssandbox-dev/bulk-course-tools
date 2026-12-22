@@ -33,10 +33,10 @@ class Home extends Page {
     if (this.isConnected) this.timer = setTimeout(() => this.#load(), this.jobs?.some(job => ACTIVE.includes(job.status)) ? 3000 : 30000);
   }
   #running(job) {
-    const { processed, total, remainingMs } = job.progress, checking = !job.confirmedAt;
+    const { percent, remainingMs } = job.progress, checking = !job.confirmedAt;
     return html`<section class="box running" aria-label=${t('Running now')}>
       <div><strong>${t(checking ? '{0}: checking the file' : '{0} is running', t(TOOLS[job.tool].name))}</strong><div class="d2l-body-small">${job.fileName}${remainingMs ? `, ${t('about {0} left', duration(remainingMs))}` : ''}</div></div>
-      <d2l-progress label=${summary(job)} value=${processed} max=${Math.max(1, total)} size="small"></d2l-progress>
+      <d2l-progress label=${summary(job)} value=${percent} max="100" size="small"></d2l-progress>
       <a class="button" href="#/${job.tool}/${job.id}">${t('View progress')}</a></section>`;
   }
   #tool(tool) {
