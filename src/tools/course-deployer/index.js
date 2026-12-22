@@ -14,7 +14,7 @@ module.exports = function createCourseDeployer({ api, orgLibrary, database, jobS
   const client = createSourceDeploymentClient({ api: api.client, http: api.http, oauth: api.oauth, baseUrl: api.baseUrl, lpVersion: api.lpVersion });
   const copyChecks = createCopyCheckStore({ database, namespace: jobStore.namespace });
   return {
-    id: 'course-deployer', csvHeaders: ['SourceOrgUnitId', 'SourceOrgUnitCode', 'ReplicaOrgUnitId', 'ReplicaOrgUnitCode'], confirmation: 'confirmReset', enabled,
+    id: 'course-deployer', view: require('./view'), csvHeaders: ['SourceOrgUnitId', 'SourceOrgUnitCode', 'ReplicaOrgUnitId', 'ReplicaOrgUnitCode'], confirmation: 'confirmReset', enabled,
     jobs: createDeploymentJobs({ client, enabled, orgResolver: orgLibrary.resolver, resolveCode: code => client.resolveCode(code) }),
     canConfirm: enabled,
     counts(job) {

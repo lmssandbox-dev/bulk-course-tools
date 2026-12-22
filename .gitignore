@@ -5,3 +5,4 @@ node_modules/
 env.render.txt
 .DS_Store
 *.log
+src/web/public/build/

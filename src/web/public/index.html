@@ -3,36 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>Bulk Course Tools</title>
-  <style>
-    body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; color: #202122; }
-    h1 { font-size: 1.5rem; }
-  </style>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="build/app.js"></script>
 </head>
-<body>
-  <!-- Placeholder until the Brightspace UI screens are built. It only shows that the launch and the API work. -->
-  <h1>Bulk Course Tools</h1>
-  <p id="state" role="status">Connecting…</p>
-  <ul id="tools"></ul>
-  <script type="module">
-    const names = { 'course-creator': 'Course Creator', 'course-copy': 'Course Copy', 'course-deployer': 'Course Deployer', 'activity-dates': 'Activity Dates' };
-    const ltik = new URLSearchParams(location.search).get('ltik');
-    const state = document.querySelector('#state');
-    const get = async path => {
-      const res = await fetch(`/app/api${path}`, { headers: { authorization: `Bearer ${ltik}` } });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.message ?? 'Open this tool from Brightspace.');
-      return body;
-    };
-    try {
-      const [context, { tools }] = await Promise.all([get('/context'), get('/tools')]);
-      state.textContent = context.apiConfigured ? `Connected as ${context.user.name ?? 'a Brightspace user'}.` : 'Connected. The Brightspace API settings are still missing.';
-      for (const tool of tools) {
-        const item = document.createElement('li');
-        item.textContent = `${names[tool.id]}: ${tool.enabled ? 'available' : 'not available with the current permissions'}`;
-        document.querySelector('#tools').append(item);
-      }
-    } catch (error) { state.textContent = error.message; }
-  </script>
+<body class="d2l-typography">
+  <!-- Built from src/web/client by "npm run build". -->
+  <bct-app></bct-app>
 </body>
 </html>

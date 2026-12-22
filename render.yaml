@@ -54,7 +54,7 @@ services:
     # The free plan sleeps after 15 minutes without visits, and a running job waits until the next
     # visit. A paid plan keeps large jobs and the nightly Org Library going.
     plan: free
-    buildCommand: npm ci --omit=dev
+    buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
     startCommand: npm start
     healthCheckPath: /health   # does not touch the database, so Neon can sleep
     envVars:

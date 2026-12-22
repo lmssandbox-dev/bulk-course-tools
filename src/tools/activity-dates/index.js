@@ -20,7 +20,7 @@ module.exports = function createActivityDates({ api, orgLibrary }) {
   const writeEnabled = type => api.can(SCOPES[type]);
   const sourceClient = createSourceDeploymentClient({ api: api.client, http: api.http, oauth: api.oauth, baseUrl: api.baseUrl, lpVersion: api.lpVersion });
   return {
-    id: 'activity-dates', csvHeaders: ['OrgUnitId', 'OrgUnitCode'],
+    id: 'activity-dates', view: require('./view'), csvHeaders: ['OrgUnitId', 'OrgUnitCode'],
     options: { activityTypes: ACTIVITY_TYPES, matchMethods: MATCH_METHODS, defaultTimeZone: DEFAULT_ZONE },
     confirmation: 'confirmDates', enabled: () => ACTIVITY_TYPES.some(writeEnabled),
     jobs: createDatesJobs({

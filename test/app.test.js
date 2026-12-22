@@ -153,6 +153,13 @@ test('Bulk Course Tools', async t => {
     assert.match(lines[2], /"'=Chemistry"/); // text, not a formula
     assert.match(lines[1], /"Ada Lovelace","S123","ada@example.edu"$/);
     assert.equal((await report(path, '?only=failed')).length, 2);
+    // What the page shows, and the rows to correct in the format of the upload.
+    const shown = await read(`${path}/results?group=done&limit=1`);
+    assert.deepEqual([shown.counts, shown.total, shown.retry, shown.items.length], [{ done: 2, out: 1 }, 2, 1, 1]);
+    assert.equal(shown.items[0].input, undefined);
+    const retry = await (await call(`${path}/retry`)).text();
+    assert.match(retry, /NOPE-1/);
+    assert.doesNotMatch(retry, /BIO-1|CHE-1/);
   });
 
   await t.test('a new course is found by its code at once, before the next nightly library', async () => {
@@ -167,6 +174,8 @@ test('Bulk Course Tools', async t => {
     await send(`${path}/confirm`, { confirmCreation: true });
     const done = await wait(path, ['completedWithErrors']);
     assert.equal(done.creationSummary.uncertain, 1);
+    const shown = await read(`${path}/results`);
+    assert.deepEqual([shown.counts, shown.states.attention, shown.retry], [{ attention: 1 }, { uncertain: 1 }, 0]); // never offered for another upload
     assert.equal(api.calls.filter(c => c.method === 'POST' && c.data?.Code === 'PHY-1').length, 1);
   });
 
@@ -181,6 +190,8 @@ test('Bulk Course Tools', async t => {
     assert.equal((await send(`${path}/check-copies`)).status, 202);
     for (let i = 0; i < 100 && (await read(path)).copyCheck?.status !== 'completed'; i++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal((await read(path)).copyCheck.copied, 2);
+    const shown = await read(`${path}/results?group=done`);
+    assert.deepEqual([shown.counts, shown.items.map(line => line.copy)], [{ done: 2, out: 1 }, ['Copied successfully', 'Copied successfully']]);
     const lines = await report(path);
     assert.match(lines[1], /Copied successfully/);
     assert.match(lines[3], /"invalid","notAttempted"/);
@@ -194,9 +205,11 @@ test('Bulk Course Tools', async t => {
     await send(`${path}/confirm`, { confirmCopy: true });
     assert.equal((await wait(path, ['copiesInProcess', 'copyNeedsAttention'])).status, 'copiesInProcess');
     assert.deepEqual(api.calls.find(c => c.path.endsWith('/202/copy/')).data, { SourceOrgUnitId: 201, Components: ['Content', 'Quizzes'], CallbackUrl: null });
+    assert.deepEqual((await read(`${path}/results`)).counts, { progress: 1 });
     copyStatus = 'COMPLETE';
     assert.equal((await send(`${path}/check-copies`)).status, 202);
     await wait(path, ['copiesConcluded']);
+    assert.deepEqual((await read(`${path}/results`)).counts, { done: 1 });
     assert.equal((await send(`${path}/check-copies`)).status, 409);
     assert.match((await report(path))[1], /"COMPLETE","copy-1","Content;Quizzes"/);
     assert.equal((await upload('course-copy', `${COPY}201,,202,`, { copyMode: 'selected' })).status, 400);
@@ -207,6 +220,8 @@ test('Bulk Course Tools', async t => {
     assert.equal(job.status, 'ready', JSON.stringify(job));
     const { items: [task] } = await read(`${path}/items/tasks`);
     assert.equal(task.name, quiz.Name);
+    const [line] = (await read(`${path}/results?group=ready`)).items;
+    assert.deepEqual([line.name, line.type, line.after.start], [quiz.Name, 'quiz', '2027-02-01T11:00:00.000Z']);
     assert.equal(quiz.StartDate, require('./fixtures/quiz-write.json').StartDate);
     await send(`${path}/confirm`, { confirmDates: true });
     const done = await wait(path, ['completed', 'completedWithErrors', 'failed']);
@@ -223,7 +238,7 @@ test('Bulk Course Tools', async t => {
     assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 4);
     const other = await platform.launch(tool, { sub: 'user-2' }), { id } = mine.jobs[0];
     assert.equal((await (await call('/jobs', { as: other.ltik })).json()).total, 0);
-    for (const path of ['', '/items/tasks', '/report']) assert.equal((await call(`/tools/activity-dates/jobs/${id}${path}`, { as: other.ltik })).status, 404);
+    for (const path of ['', '/items/tasks', '/results', '/retry', '/report']) assert.equal((await call(`/tools/activity-dates/jobs/${id}${path}`, { as: other.ltik })).status, 404);
     assert.equal((await send(`/tools/activity-dates/jobs/${id}/cancel`, {}, { as: other.ltik })).status, 404);
     assert.equal((await call('/tools/course-copy/jobs/not-an-id')).status, 404);
     assert.equal((await call(`/tools/course-copy/jobs/${id}`)).status, 404); // the job of another tool

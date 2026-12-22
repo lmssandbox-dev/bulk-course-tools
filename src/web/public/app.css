@@ -1,0 +1,57 @@
+/* Layout only. Colors, type and controls come from Brightspace UI. */
+html { font-size: 20px; }
+body { margin: 0; background: #fff; }
+bct-app { display: flex; flex-direction: column; gap: 24px; max-width: 1230px; margin: 0 auto; padding: 24px 30px 40px; }
+.page { display: flex; flex-direction: column; gap: 24px; }
+h1, h2, h3, .page-title p, .stack > p, d2l-card p { margin: 0 !important; }
+h1:focus { box-shadow: none !important; border-color: transparent !important; outline: none !important; }
+d2l-floating-buttons .row { padding-bottom: 14px; }
+a:not(.button) { color: var(--d2l-color-celestine); }
+.quiet, small { color: var(--d2l-color-tungsten); }
+.stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.between, .page-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; }
+.page-header { display: flex; flex-direction: column; gap: 10px; }
+.page-title > div:first-child { flex: 1 1 520px; min-width: 0; overflow-wrap: anywhere; }
+.page-title p { margin-top: 6px !important; }
+.box { border: 1px solid var(--d2l-color-mica); border-radius: 8px; padding: 18px 24px; }
+.split, .columns, .cards, .stats { display: flex; flex-wrap: wrap; gap: 24px 30px; align-items: flex-start; }
+.split > *, .columns > * { flex: 1 1 260px; min-width: 0; }
+.split > * { flex-basis: 420px; }
+.cards { gap: 18px; align-items: stretch; }
+.cards > * { flex: 1 1 250px; min-width: 0; text-decoration: none; }
+.cards d2l-card { width: 100%; height: 100%; box-sizing: border-box; }
+.cards d2l-icon { color: var(--d2l-color-celestine); }
+.cards .stack { gap: 10px; }
+.cards .off { opacity: 0.6; }
+.running { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 30px; }
+.running > div { flex: 1 1 280px; }
+.running > d2l-progress { flex: 2 1 340px; }
+.file { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 18px; }
+.file > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.stat { flex: 1 1 130px; }
+.stat > div { font-size: 30px; line-height: 36px; }
+.field { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 700; }
+.filters { align-items: flex-end; }
+.filters d2l-input-search { flex: 0 1 340px; }
+.steps { display: block; margin: -18px 0; }
+.center { display: flex; justify-content: center; padding: 60px 0; }
+d2l-alert { max-width: none; }
+d2l-labs-file-uploader { max-width: none; }
+.d2l-table { width: 100%; }
+.d2l-table th[scope="row"], .d2l-table td { overflow-wrap: anywhere; }
+.d2l-table small { display: block; font-size: 0.7rem; line-height: 1rem; font-weight: 400; }
+/* A link that goes to another page and looks like d2l-button. */
+.button { display: inline-block; box-sizing: border-box; min-height: 2.1rem; padding: 0.55rem 1.5rem; border-radius: 0.3rem; background: var(--d2l-color-gypsum); color: var(--d2l-color-ferrite); font-size: 0.7rem; font-weight: 700; line-height: 1rem; text-decoration: none; }
+.button:hover, .button:focus-visible { background: var(--d2l-color-mica); }
+.button:focus-visible { outline: 2px solid var(--d2l-color-celestine); outline-offset: 2px; }
+.button.primary { background: var(--d2l-color-celestine); color: #fff; }
+.button.primary:hover, .button.primary:focus-visible { background: var(--d2l-color-celestine-minus-1); }
+@media (max-width: 615px) {
+  bct-app { padding: 18px 18px 30px; }
+  .d2l-table { min-width: 620px; }
+  .split .d2l-table { min-width: 0; }
+  .steps { margin: -18px -18px; }
+}
+.row > .d2l-body-small { margin: 0 !important; }
+.cards p { color: var(--d2l-color-ferrite); }

@@ -15,7 +15,7 @@ module.exports = function createCourseCreator({ api, orgLibrary }) {
     'orgunits:sourcecourses:write', 'organizations:organization:read', 'organizations:organization:create', 'organizations:organization:delete',
   ].every(api.can);
   return {
-    id: 'course-creator', csvHeaders: HEADERS, confirmation: 'confirmCreation', enabled,
+    id: 'course-creator', view: require('./view'), csvHeaders: HEADERS, confirmation: 'confirmCreation', enabled,
     jobs: createCreationJobs({
       client: createCreationClient({ api: api.client, http: api.http, oauth: api.oauth, baseUrl: api.baseUrl, lpVersion: api.lpVersion }),
       orgResolver: orgLibrary.resolver, store: orgLibrary.store,

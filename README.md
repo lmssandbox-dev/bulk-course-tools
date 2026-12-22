@@ -13,8 +13,8 @@ PostgreSQL database on Neon.
 A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
 confirmation, work in the background, report as CSV.
 
-**Status:** the server side is complete. The screens are not built yet; `src/web/public` has a
-placeholder page, and the tools are used through `/app/api`.
+**Status:** the server and the screens are complete. They are tested with a stand-in for Brightspace,
+not yet with a real one.
 
 ## Folders and tables
 
@@ -32,10 +32,27 @@ of a module is in its folder, and is applied at every start.
 | `src/reports` | The CSV report of each tool, in English, Spanish and Portuguese | none |
 | `src/jobs` | Jobs of all tools: upload, preview, confirmation, progress, saving | `jobs_*` |
 | `src/org-library` | The nightly copy of org units, used to find a course by its code | `org_library_*` |
-| `src/database`, `src/shared`, `src/web` | Connection, small helpers, pages | none |
+| `src/web` | The pages, made with [Brightspace UI](https://github.com/BrightspaceUI/) components | none |
+| `src/database`, `src/shared` | Connection and small helpers | none |
 
 `src/app.js` connects the modules and `src/config.js` reads the settings. LTI and API know nothing
 about each other or about the tools.
+
+## Changing a screen
+
+The pages are in `src/web/client`, and `npm run build` bundles them into `src/web/public/build`.
+
+| To change | Edit |
+|---|---|
+| Texts, settings and table columns of one tool | its file in `tools/` |
+| The home page, the upload step, the check and result steps, Reports | `pages/home.js`, `setup.js`, `job.js`, `reports.js` |
+| What a row says in the tables | `src/tools/<tool>/view.js` |
+| The words and colors of a status | `states.js` |
+| Spanish and Portuguese | `locales/`. The English text is the key; `npm test` tells which ones are missing |
+| Spacing and layout | `src/web/public/app.css` |
+
+`npm run demo` starts the whole tool with invented courses and its own database, and prints an address
+to open. It needs no Brightspace and no settings.
 
 ## Rules the code keeps
 
@@ -52,8 +69,10 @@ about each other or about the tools.
 Node 24 is needed.
 
     npm install
-    cp .env.example .env      # then fill it in
-    npm start
+    npm run demo              # try it with invented data; no settings needed
+    cp .env.example .env      # for the real one: fill it in, then
+    npm run build && npm start
+    npm run dev               # the same, and starts again when a server file changes
     npm test                  # starts its own PostgreSQL; no other setup
     npm run test:large        # 10,000 rows through three tools; takes several minutes
 

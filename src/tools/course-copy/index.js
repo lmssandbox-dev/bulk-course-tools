@@ -12,7 +12,7 @@ module.exports = function createCourseCopy({ api, orgLibrary }) {
   // Validates course offerings and source courses with the same reads as the Deployer.
   const sourceClient = createSourceDeploymentClient({ api: api.client, http: api.http, oauth: api.oauth, baseUrl: api.baseUrl, lpVersion: api.lpVersion });
   return {
-    id: 'course-copy', csvHeaders: HEADERS, options: { components: COMPONENTS }, confirmation: 'confirmCopy', enabled,
+    id: 'course-copy', view: require('./view'), csvHeaders: HEADERS, options: { components: COMPONENTS }, confirmation: 'confirmCopy', enabled,
     jobs: createCopyJobs({
       client: createCopyClient({ api: api.client, http: api.http, oauth: api.oauth, leRoot: api.leRoot, sourceClient, lpVersion: api.lpVersion, orgResolver: orgLibrary.resolver }),
     }),

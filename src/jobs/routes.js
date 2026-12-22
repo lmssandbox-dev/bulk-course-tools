@@ -7,6 +7,8 @@
 //   POST /tools/:tool/jobs                    upload a CSV and prepare a preview
 //   GET  /tools/:tool/jobs/:id                status and progress, for polling
 //   GET  /tools/:tool/jobs/:id/items/:list    rows, courses, tasks or templates, in pages
+//   GET  /tools/:tool/jobs/:id/results       the lines a page shows, by group, in pages
+//   GET  /tools/:tool/jobs/:id/retry         the rows to correct, as a CSV to upload again
 //   POST /tools/:tool/jobs/:id/:action        confirm, cancel, or an action of the tool
 //   GET  /tools/:tool/jobs/:id/report         CSV report; only=failed for the rows to look at
 //
@@ -16,6 +18,7 @@ const express = require('express');
 const { createHash } = require('node:crypto');
 const { upload } = require('./upload');
 const { jobProgress } = require('./progress');
+const { createResults } = require('./results');
 const { LISTS } = require('./store');
 const { buildReport, LANGUAGES } = require('../reports');
 
@@ -31,7 +34,7 @@ const whole = (value, fallback, max) => (/^\d{1,9}$/.test(String(value ?? '')) ?
 const said = value => value === true || value === 'yes' || value === 'true';
 
 function createJobRoutes({ engine, store, tools, now = Date.now }) {
-  const routes = express.Router();
+  const routes = express.Router(), results = createResults({ store });
 
   function present(job) {
     const tool = tools[job.tool], view = Object.fromEntries(Object.entries(job).filter(([key]) => !PRIVATE.has(key) && !/^(step\d|copyStep|copyCheck|deploymentStep)/.test(key)));
@@ -92,6 +95,15 @@ function createJobRoutes({ engine, store, tools, now = Date.now }) {
     res.json(await store.items(req.job.id, req.job.owner, req.params.list, {
       offset: whole(offset, 0, 1e6), limit: whole(limit, 50, 500) || 50, status: typeof status === 'string' && status ? status.replaceAll('\0', '') : undefined,
     }));
+  });
+
+  routes.get('/tools/:tool/jobs/:id/results', findJob, async (req, res) => {
+    const { offset, limit, group } = req.query;
+    res.json(await results.page(req.job, req.tool, { group: typeof group === 'string' && group ? group : undefined, offset: whole(offset, 0, 1e6), limit: whole(limit, 50, 200) || 50 }));
+  });
+
+  routes.get('/tools/:tool/jobs/:id/retry', findJob, async (req, res) => {
+    res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${req.tool.id}-rows-to-fix.csv"` }).send(await results.retryCsv(req.job, req.tool));
   });
 
   routes.get('/tools/:tool/jobs/:id/report', findJob, async (req, res) => {
