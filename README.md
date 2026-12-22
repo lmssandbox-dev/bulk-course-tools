@@ -38,6 +38,14 @@ of a module is in its folder, and is applied at every start.
 `src/app.js` connects the modules and `src/config.js` reads the settings. LTI and API know nothing
 about each other or about the tools.
 
+## How a course code is found
+
+Every tool looks for codes in the Org Library first. Exactly one current match is used as it is, without
+a request to Brightspace, so a code that was moved to another course today can point to the old one until
+the next synchronization. Brightspace is asked, one request per code, when a code is missing, repeated,
+deleted or unclear in the library, and for every code when the library is more than three days old. The
+answer is reused for 15 minutes. Rows with only an ID need no lookup.
+
 ## Changing a screen
 
 The pages are in `src/web/client`, and `npm run build` bundles them into `src/web/public/build`.

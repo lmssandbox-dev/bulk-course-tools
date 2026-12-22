@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { testDatabase } = require('../helpers/database');
 const { createOrgLibraryStore } = require('../../src/org-library/store');
+const { createOrgResolver } = require('../../src/org-library/resolver');
 
 const record = (Identifier, Code, observedAt = 1, lifecycle = 'current') => ({ Identifier, Code, Name: `Course ${Code}`, Type: { Id: 3, Code: 'Course Offering' }, lifecycle, deleted: lifecycle !== 'current', observedAt });
 
@@ -42,13 +43,45 @@ test('org library in PostgreSQL', async t => {
     let found = await s.store.lookup(['A']);
     assert.ok(found.safeCodes.has('A'));
     assert.deepEqual(found.get('A').map(r => r.Identifier), ['9']);
+    await s.store.remember('GONE', [], s.time);
+    assert.ok((await s.store.lookup(['GONE'])).safeCodes.has('GONE'));
     s.time += 16 * 60 * 1000;
-    found = await s.store.lookup(['A']);
-    assert.ok(!found.safeCodes.has('A'));
-    assert.deepEqual(found.get('A').map(r => r.Identifier), ['1']);
+    found = await s.store.lookup(['A', 'GONE']);
+    assert.ok(!found.safeCodes.has('GONE'));
+    assert.deepEqual(found.get('A').map(r => r.Identifier), ['1']); // back to the library
     await s.store.remember('A', [record('9', 'A')], s.time);
     await s.load([record('2', 'A')], { fullAt: s.time + 1 });
     assert.deepEqual((await s.store.lookup(['A'])).get('A').map(r => r.Identifier), ['2']);
+  });
+
+  await t.test('Brightspace is asked only about codes the library cannot answer alone', async () => {
+    const s = setup(), DAY = 86400000, codes = Array.from({ length: 5000 }, (_, i) => `C${i}`), asked = [];
+    s.time = 100 * DAY;
+    const resolver = createOrgResolver({
+      store: s.store, root: 'https://tenant.example/d2l/api/lp/1.60', now: () => s.time,
+      api: { list: async url => { const code = new URL(url).searchParams.get('exactOrgUnitCode'); asked.push(code); return code === 'MISSING' ? [] : [{ Identifier: '1', Code: code, Name: code, Type: { Id: 3 } }]; } },
+    });
+    const at = s.time - DAY;
+    await s.load([
+      ...codes.map((code, i) => record(String(i + 1), code, at)),
+      record('9001', 'TWICE', at), record('9002', 'TWICE', at), record('9003', 'REUSED', at), record('9004', 'REUSED', at, 'deleted'),
+      record('9005', 'DELETED', at, 'deleted'), record('9006', 'UNKNOWN', at, 'unknown'),
+    ], { fullAt: at });
+
+    const session = await resolver.prepare(codes);
+    for (const [i, code] of codes.entries()) assert.equal((await session.resolve(code)).Identifier, String(i + 1));
+    assert.deepEqual(asked, []);
+
+    const unclear = ['TWICE', 'REUSED', 'DELETED', 'UNKNOWN', 'MISSING'];
+    await resolver.lookupMatches([...unclear, 'C1']);
+    assert.deepEqual(asked.sort(), [...unclear].sort());
+
+    // The library stopped refreshing: every code is checked again, except a course created since.
+    asked.length = 0;
+    s.time += 3 * DAY;
+    await s.store.registerCreated({ Identifier: '9100', Name: 'New', Code: 'NEW', createdAt: s.time });
+    await resolver.lookupMatches(['C1', 'NEW']);
+    assert.deepEqual(asked, ['C1']);
   });
 
   await t.test('a course created here is found until the data set knows better', async () => {

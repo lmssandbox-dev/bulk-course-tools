@@ -126,7 +126,7 @@ const affected=task=>Boolean(task.result?.submissionAttempted||task.result?.subm
      const template=await resolveTemplate(row,session,byId,templateCache),departments=await resolveDepartment(row,session,byId,departmentCache);
      row.templateId=id(template.Identifier);row.resolvedTemplateCode=template.Code||row.templateCode;row.resolvedTemplateName=template.Name||'';row.resolvedDepartmentIds=departments.ids.join('|');row.resolvedDepartmentCodes=departments.codes.join('|');
      const duplicateLookup=matchesByCode.get(row.sourceCourseCode);if(duplicateLookup?.error)throw duplicateLookup.error;
-     const found=duplicateLookup||[],current=found.filter(record=>lifecycleOf(record)==='current'),source=current.filter(record=>typeOf(record)==='sourcecourse'),other=current.filter(record=>typeOf(record)!=='sourcecourse');
+     const found=duplicateLookup||[],current=found.filter(record=>['current','live-verified'].includes(lifecycleOf(record))),source=current.filter(record=>typeOf(record)==='sourcecourse'),other=current.filter(record=>typeOf(record)!=='sourcecourse');
      if(other.length)throw Object.assign(Error('This code belongs to another current organizational-unit type.'),{codeConflict:true});
      if(source.length){row.status='skipped';row.message=`A current Source Course already uses this code (Org Unit ID${source.length===1?'':'s'}: ${source.map(record=>id(record.Identifier)).join(', ')}).`;row.templateId=id(template.Identifier);row.resolvedTemplateCode=template.Code||row.templateCode;row.resolvedTemplateName=template.Name||'';return;}
      row.status='eligible';row.templateId=id(template.Identifier);row.resolvedTemplateCode=template.Code||row.templateCode;row.resolvedTemplateName=template.Name||'';

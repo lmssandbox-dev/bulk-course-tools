@@ -94,6 +94,14 @@ test('shared duplicate-aware resolver batches unique codes and marks uncatalogue
  const result=await resolver.lookupMatches(['MIX','MIX','NEW','UNKNOWN']);assert.equal(lookups,1);assert.deepEqual(apiCalls.sort(),['MIX','NEW','UNKNOWN']);assert.equal(result.get('MIX').length,2);assert.deepEqual(result.get('MIX').map(item=>item.lifecycle).sort(),['current','recycled']);assert.equal(result.get('NEW')[0].lifecycle,'live-verified');assert.equal(result.get('UNKNOWN')[0].lifecycle,'live-verified');
 });
 
+test('a code that only Brightspace knows yet is taken, whatever its type',async()=>{
+ const live=(id,code,type)=>({...record(id,code,type),lifecycle:'live-verified'});
+ const fixture=resolverFixture({matches:{HAND:[live('88','HAND','SourceCourse')],OFFER:[live('89','OFFER','CourseOffering')]}}),feature=makeFeature(fixture),job={rows:parse(['Hand,HAND,10,,50,','Offer,OFFER,10,,50,','Free,FREE,10,,50,']),tasks:[],status:'planning'};
+ await feature.plan(job,async()=>{});
+ assert.deepEqual(job.rows.map(row=>row.status),['skipped','invalid','eligible']);assert.match(job.rows[0].message,/already uses this code \(Org Unit ID: 88\)/);assert.match(job.rows[1].message,/another current/);
+ assert.deepEqual(job.tasks.map(task=>task.Code),['FREE']);
+});
+
 test('all rows for a template are invalid when equivalent-resolved parent sets conflict',async()=>{
  const fixture=resolverFixture(),feature=makeFeature(fixture),job={rows:parse(['A,A,10,,50|51,','B,B,10,,51|50,','C,C,10,,52,']),tasks:[],status:'planning'};
  await feature.plan(job,async()=>{});assert.equal(job.tasks.length,0);assert.equal(job.status,'completed');assert.match(job.message,/no eligible rows/i);

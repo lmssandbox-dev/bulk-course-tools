@@ -11,6 +11,8 @@ const { LIVE_TTL_MS } = require('./resolver');
 
 const LEASE_MS = 120000;
 const DAY_MS = 86400000;
+// Older than this, the library is not trusted alone: the synchronization is off or keeps failing.
+const TRUST_MS = 3 * DAY_MS;
 const hash = text => createHash('sha256').update(text).digest('hex');
 
 // Live answers win over the data set until the data set has something newer.
@@ -42,7 +44,9 @@ function createOrgLibraryStore({ database, namespace, now = Date.now }) {
 
     // ---------- lookups ----------
 
-    // Returns Map(code -> records); `safeCodes` holds the codes that need no live check.
+    // Returns Map(code -> records); `safeCodes` holds the codes that need no live check: those with
+    // exactly one, current match in a recent library, and those checked live a moment ago. Missing,
+    // repeated, deleted and unclear codes are left for the live check.
     lookup: codes => database.transaction(async db => {
       const found = new Map(), safeCodes = new Set(), state = await readState(db);
       found.safeCodes = safeCodes;
@@ -71,7 +75,9 @@ function createOrgLibraryStore({ database, namespace, now = Date.now }) {
           });
         }
         if (matches.size) found.set(code, [...matches.values()]);
-        if (overlay) safeCodes.add(code);
+        const [only] = matches.values();
+        const trusted = matches.size === 1 && only.lifecycle === 'current' && now() - Math.max(state?.asOf ?? 0, only.observedAt ?? 0) <= TRUST_MS;
+        if (overlay || trusted) safeCodes.add(code);
       }
       return found;
     }, { readOnly: true }),
