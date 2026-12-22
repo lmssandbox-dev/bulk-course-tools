@@ -1,0 +1,282 @@
+'use strict';
+
+// The whole app, from the LTI launch to the report: a real PostgreSQL, a real HTTP server, and a
+// stand-in for Brightspace.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const net = require('node:net');
+const { testDatabase } = require('./helpers/database');
+const { startPlatform, createBrightspaceApi, API } = require('./helpers/brightspace');
+const { createApp } = require('../src/app');
+const { loadConfig } = require('../src/config');
+const { HEADERS } = require('../src/tools/course-creator/jobs');
+
+const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+const DEPLOY = 'SourceOrgUnitId,SourceOrgUnitCode,ReplicaOrgUnitId,ReplicaOrgUnitCode\n', COPY = 'OriginOrgUnitId,OriginOrgUnitCode,DestinationOrgUnitId,DestinationOrgUnitCode\n';
+const SCOPE = 'orgunits:sourcecourses:write organizations:organization:read,create,delete manageCourses:deploy:manage orgunits:course:read,update dropbox:folders:read,write quizzing:quizzes:read,write discussions:topics:read,manage discussions:forums:read';
+
+test('Bulk Course Tools', async t => {
+  const database = await testDatabase(t, { schema: false }), port = await freePort(), tool = `http://127.0.0.1:${port}`;
+  const platform = await startPlatform(t, { toolKeys: async () => (await fetch(`${tool}/d2l-api/jwks`)).json() });
+
+  // ---- what this Brightspace holds ----
+  const units = { 10: ['T1', 4, 'Course Template'], 50: ['D1', 170, 'Department'], 100: ['SRC', 2, 'Source Course'], 201: ['R1', 3, 'Course Offering'], 202: ['R2', 3, 'Course Offering'] };
+  const unit = id => units[id] && { Identifier: String(id), Code: units[id][0], Name: `Unit ${id}`, Type: { Id: units[id][1], Code: units[id][2] } };
+  const active = { 201: true, 202: true }, parents = { 10: [6606] }, created = [];
+  const quiz = { QuizId: 7, Name: 'Final exam', StartDate: null, DueDate: null, EndDate: null, ...require('./fixtures/quiz-write.json'), };
+  let copyStatus = 'PROCESSING', nextFailure = null;
+  const lp = '/d2l/api/lp/1.60', le = '/d2l/api/le/1.97';
+  const course = id => ({ ...unit(id), IsActive: active[id], StartDate: null, EndDate: null, Description: { Html: '', Text: '' }, CanSelfRegister: false, LocaleId: null, ForceLocale: false, ShowAddressBook: true });
+  const api = createBrightspaceApi({ tokens: platform.tokens, routes: {
+    [`GET ${lp}/orgstructure/`]: ({ query }) => ({ PagingInfo: { HasMoreItems: false }, Items: Object.keys(units).map(unit).filter(u => u.Code === query.get('exactOrgUnitCode')) }),
+    [`GET ${lp}/orgstructure/{id}`]: ({ params: [id] }) => unit(id) ?? { httpError: 404 },
+    [`GET ${lp}/organization/info`]: () => ({ Identifier: '6606' }),
+    [`POST ${lp}/sourceCourses/`]: ({ data }) => { if (nextFailure) { const httpError = nextFailure; nextFailure = null; return { httpError }; } created.push(data); return { OrgUnitId: 900 + created.length }; },
+    [`POST ${lp}/orgstructure/{id}/parents/`]: ({ params: [id], data }) => { parents[id].push(data); return null; },
+    [`DELETE ${lp}/orgstructure/{id}/parents/{parent}`]: ({ params: [id, parent] }) => { parents[id] = parents[id].filter(p => String(p) !== parent); return null; },
+    [`GET ${lp}/courses/{id}`]: ({ params: [id] }) => course(id),
+    [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => { active[id] = data.IsActive; return null; },
+    [`POST ${lp}/sourceCourses/{id}/deploy`]: ({ data }) => { assert.ok(data.TargetCourseOfferingIds.every(id => active[id] === false)); return 77; },
+    [`GET ${le}/ccb/logs`]: ({ query }) => ({ Next: null, Objects: [{ CopyCourseJobId: 5, Message: `Todos os dados copiados com êxito do orgUnitId: ${query.get('sourceOrgUnitId')} para o orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
+    [`GET ${le}/import/{id}/copy/{token}`]: () => ({ Status: copyStatus }),
+    [`GET ${le}/{id}/dropbox/folders/`]: () => [],
+    [`GET ${le}/{id}/discussions/forums/`]: () => [],
+    [`GET ${le}/{id}/quizzes/`]: () => ({ Next: null, Objects: [quiz] }),
+    [`GET ${le}/{id}/quizzes/{quiz}`]: () => structuredClone(quiz),
+    [`PUT ${le}/{id}/quizzes/{quiz}`]: ({ data }) => { Object.assign(quiz, { StartDate: data.StartDate, DueDate: data.DueDate, EndDate: data.EndDate }); return null; },
+  } });
+  const accept = api.http; // a copy is answered with 202
+  const http = async config => (/\/copy\/$/.test(new URL(config.url).pathname) ? (api.calls.push({ method: 'POST', path: new URL(config.url).pathname, data: config.data }), { status: 202, headers: {}, data: { JobToken: 'copy-1' } }) : accept(config));
+
+  // ---- the tool, configured like on Render ----
+  const settings = {
+    PORT: port, DATABASE_URL: database.databaseUrl, LTI_PLATFORM_URL: platform.issuer, LTI_CLIENT_ID: 'test-client', LTI_AUTH_ENDPOINT: `${platform.issuer}/auth`,
+    LTI_TOKEN_ENDPOINT: `${platform.issuer}/lti-token`, LTI_KEYSET_URL: `${platform.issuer}/jwks`, LTI_DEPLOYMENT_ID: 'deploy-1', D2L_API_URL: API, D2L_TOKEN_URL: `${platform.issuer}/token`,
+    D2L_CLIENT_ID: 's2s-client', D2L_SCOPE: SCOPE, D2L_DEPARTMENT_TYPE_ID: 170, D2L_API_ALLOWED_ROLES: 'Administrator, Instructor', ORG_LIBRARY_SYNC_ENABLED: 'false',
+    D2L_PRIVATE_KEY: crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).trim().replace(/\n/g, '\\n'),
+  };
+  for (const [key, value] of Object.entries(settings)) process.env[key] = String(value);
+  let app = await createApp(loadConfig(), { http });
+  await app.start();
+  t.after(() => app.stop());
+
+  // The nightly library, as the synchronization would have left it. Course 202 is not in it yet.
+  const library = app.orgLibrary.store, token = await library.claim(true), generation = crypto.randomUUID();
+  await library.stage(generation, [10, 50, 100, 201].map(id => ({ ...unit(id), lifecycle: 'current', deleted: false, observedAt: 1 })));
+  await library.publish(token, generation, 1, 1, { syncMode: 'full' });
+  await library.finish(token, Date.now() + 86400000);
+
+  const { ltik } = await platform.launch(tool);
+  const call = (path, { as = ltik, ...options } = {}) => fetch(`${tool}/app/api${path}`, { ...options, headers: { authorization: `Bearer ${as}`, ...options.headers } });
+  const read = async path => { const res = await call(path); assert.equal(res.status, 200, `${path}: ${await res.clone().text()}`); return res.json(); };
+  const send = (path, body = {}, options) => call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...options });
+  const upload = (id, csv, fields = {}, options = {}) => {
+    const form = new FormData();
+    form.set('file', new Blob([csv]), options.fileName ?? 'my courses.csv');
+    for (const [key, value] of Object.entries(fields)) for (const item of [value].flat()) form.append(key, item);
+    return call(`/tools/${id}/jobs`, { method: 'POST', body: form, ...options });
+  };
+  const wait = async (path, done, from = null) => {
+    for (let i = 0; i < 600; i++) {
+      const job = await read(path);
+      if (done.includes(job.status) && job.status !== from) return job;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.fail(`${path} stayed ${(await read(path)).status}`);
+  };
+  async function prepare(id, csv, fields) {
+    const res = await upload(id, csv, fields);
+    assert.equal(res.status, 201, await res.clone().text());
+    const path = `/tools/${id}/jobs/${(await res.json()).id}`;
+    return { path, job: await wait(path, ['ready', 'failed', 'completed']) };
+  }
+  const report = async (path, query = '') => (await (await call(`${path}/report${query}`)).text()).split('\r\n');
+
+  await t.test('launch and session', async () => {
+    const { res, replay } = await platform.launch(tool);
+    assert.equal(res.status, 302);
+    assert.equal(new URL(res.headers.get('location'), tool).pathname, '/app/');
+    assert.notEqual((await replay()).status, 302); // the same launch cannot be used twice
+    assert.equal((await platform.launch(tool, { deployment: 'other' })).res.status, 403);
+    assert.match(await (await fetch(`${tool}/app/`)).text(), /Bulk Course Tools/);
+    assert.equal((await call('/tools', { as: 'nope' })).status, 401);
+    assert.equal((await fetch(`${tool}/app/api/jobs`)).status, 401);
+    assert.equal((await read('/context')).user.name, 'Ada Lovelace');
+    assert.deepEqual((await read('/tools')).tools.map(x => [x.id, x.enabled]), [['course-creator', true], ['course-copy', true], ['course-deployer', true], ['activity-dates', true]]);
+    assert.equal((await call('/nothing')).status, 404);
+    assert.equal((await call('/d2l/lp/1.60/users/whoami')).status, 404); // no open door to the API
+  });
+
+  await t.test('only the allowed roles can use the tools', async () => {
+    const learner = await platform.launch(tool, { roles: ['Learner'], sub: 'user-9' });
+    const res = await call('/jobs', { as: learner.ltik });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, 'role_not_allowed');
+    assert.equal((await upload('course-creator', 'x', {}, { as: learner.ltik })).status, 403);
+  });
+
+  await t.test('health answers without the database; keys and separate tables', async () => {
+    assert.deepEqual(await (await fetch(`${tool}/health`)).json(), { ok: true });
+    assert.equal((await fetch(`${tool}/health/database`)).status, 200);
+    const [key] = (await (await fetch(`${tool}/d2l-api/jwks`)).json()).keys;
+    assert.equal(key.d, undefined);
+    const { rows } = await database.query(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`);
+    assert.ok(rows.length > 10);
+    for (const { table_name: name } of rows) assert.match(name, /^(lti|api|org_library|jobs|tool)_/);
+    const [saved] = (await database.query('SELECT * FROM lti_platform')).rows;
+    assert.ok(saved);
+  });
+
+  await t.test('Course Creator: preview, confirmation, creation, template parents, report', async () => {
+    const before = api.writes().length;
+    const { path, job } = await prepare('course-creator', `${HEADERS.join(',')}\nBiology,BIO-1,,T1,,D1\n=Chemistry,CHE-1,10,,50,\nNo template,NOPE-1,,MISSING,,D1`);
+    assert.equal(job.status, 'ready', job.message);
+    assert.equal(api.writes().length, before);
+    assert.equal(job.creationSummary.eligible, 2);
+    assert.equal(job.owner, undefined);
+    const invalid = await read(`${path}/items/rows?status=invalid`);
+    assert.equal(invalid.total, 1);
+    assert.match(invalid.items[0].message, /not found/);
+    assert.equal((await send(`${path}/confirm`)).status, 400); // without the explicit confirmation
+    assert.equal(created.length, 0);
+    assert.equal((await send(`${path}/confirm`, { confirmCreation: true })).status, 202);
+    const done = await wait(path, ['completed', 'completedWithErrors']);
+    assert.equal(done.status, 'completed', JSON.stringify(done));
+    assert.deepEqual(created.map(c => c.Code).sort(), ['BIO-1', 'CHE-1']);
+    assert.deepEqual(parents[10], [50]);
+    assert.equal(done.progress.percent, 100);
+    assert.equal((await send(`${path}/confirm`, { confirmCreation: true })).status, 409);
+    const lines = await report(path, '?language=pt-BR');
+    assert.equal(lines.length, 4);
+    assert.match(lines[2], /"'=Chemistry"/); // text, not a formula
+    assert.match(lines[1], /"Ada Lovelace","S123","ada@example.edu"$/);
+    assert.equal((await report(path, '?only=failed')).length, 2);
+  });
+
+  await t.test('a new course is found by its code at once, before the next nightly library', async () => {
+    const { job } = await prepare('course-creator', `${HEADERS.join(',')}\nBiology again,BIO-1,10,,50,`);
+    assert.equal(job.status, 'completed');
+    assert.equal(job.creationSummary.skipped, 1);
+  });
+
+  await t.test('Course Creator: an unclear answer is never sent again', async () => {
+    nextFailure = 500;
+    const { path } = await prepare('course-creator', `${HEADERS.join(',')}\nPhysics,PHY-1,10,,50,`);
+    await send(`${path}/confirm`, { confirmCreation: true });
+    const done = await wait(path, ['completedWithErrors']);
+    assert.equal(done.creationSummary.uncertain, 1);
+    assert.equal(api.calls.filter(c => c.method === 'POST' && c.data?.Code === 'PHY-1').length, 1);
+  });
+
+  await t.test('Course Deployer: deactivate, deploy, activate, then check the copy', async () => {
+    const { path, job } = await prepare('course-deployer', `${DEPLOY},SRC,,R1\n100,,202,\n100,R1,202,`);
+    assert.equal(job.status, 'ready');
+    assert.equal((await send(`${path}/confirm`, { confirmReset: 'yes' })).status, 202);
+    const done = await wait(path, ['activated', 'activationWithErrors', 'failed']);
+    assert.equal(done.status, 'activated', JSON.stringify(done));
+    assert.equal(done.deploymentSummary.submitted, 2);
+    assert.deepEqual(active, { 201: true, 202: true });
+    assert.equal((await send(`${path}/check-copies`)).status, 202);
+    for (let i = 0; i < 100 && (await read(path)).copyCheck?.status !== 'completed'; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal((await read(path)).copyCheck.copied, 2);
+    const lines = await report(path);
+    assert.match(lines[1], /Copied successfully/);
+    assert.match(lines[3], /"invalid","notAttempted"/);
+    assert.equal((await send(`${path}/review`, { confirmReviewed: true })).status, 409);
+    assert.equal((await send(`${path}/unknown`)).status, 404);
+  });
+
+  await t.test('Course Copy: chosen components, then a status check', async () => {
+    const { path, job } = await prepare('course-copy', `${COPY}201,,202,`, { copyMode: 'selected', components: ['Content', 'Quizzes'] });
+    assert.deepEqual(job.components, ['Content', 'Quizzes']);
+    await send(`${path}/confirm`, { confirmCopy: true });
+    assert.equal((await wait(path, ['copiesInProcess', 'copyNeedsAttention'])).status, 'copiesInProcess');
+    assert.deepEqual(api.calls.find(c => c.path.endsWith('/202/copy/')).data, { SourceOrgUnitId: 201, Components: ['Content', 'Quizzes'], CallbackUrl: null });
+    copyStatus = 'COMPLETE';
+    assert.equal((await send(`${path}/check-copies`)).status, 202);
+    await wait(path, ['copiesConcluded']);
+    assert.equal((await send(`${path}/check-copies`)).status, 409);
+    assert.match((await report(path))[1], /"COMPLETE","copy-1","Content;Quizzes"/);
+    assert.equal((await upload('course-copy', `${COPY}201,,202,`, { copyMode: 'selected' })).status, 400);
+  });
+
+  await t.test('Activity Dates: current and new dates before the change', async () => {
+    const { path, job } = await prepare('activity-dates', 'OrgUnitId,OrgUnitCode\n201,\n', { timeZone: 'America/Sao_Paulo', scheduleMode: 'uniform', activityTypes: 'quiz', start: '2027-02-01T08:00', due: '2027-02-10T23:59', end: '2027-02-12T23:59' });
+    assert.equal(job.status, 'ready', JSON.stringify(job));
+    const { items: [task] } = await read(`${path}/items/tasks`);
+    assert.equal(task.name, quiz.Name);
+    assert.equal(quiz.StartDate, require('./fixtures/quiz-write.json').StartDate);
+    await send(`${path}/confirm`, { confirmDates: true });
+    const done = await wait(path, ['completed', 'completedWithErrors', 'failed']);
+    assert.equal(done.status, 'completed', JSON.stringify(done));
+    assert.equal(quiz.StartDate, '2027-02-01T11:00:00.000Z');
+    assert.match((await report(path))[2], /"updated"/);
+  });
+
+  await t.test('jobs of all tools in one list; other people see none of them', async () => {
+    const mine = await read('/jobs?limit=2');
+    assert.equal(mine.total, 6);
+    assert.equal(mine.jobs.length, 2);
+    assert.equal((await read('/jobs?tool=course-creator')).total, 3);
+    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 4);
+    const other = await platform.launch(tool, { sub: 'user-2' }), { id } = mine.jobs[0];
+    assert.equal((await (await call('/jobs', { as: other.ltik })).json()).total, 0);
+    for (const path of ['', '/items/tasks', '/report']) assert.equal((await call(`/tools/activity-dates/jobs/${id}${path}`, { as: other.ltik })).status, 404);
+    assert.equal((await send(`/tools/activity-dates/jobs/${id}/cancel`, {}, { as: other.ltik })).status, 404);
+    assert.equal((await call('/tools/course-copy/jobs/not-an-id')).status, 404);
+    assert.equal((await call(`/tools/course-copy/jobs/${id}`)).status, 404); // the job of another tool
+  });
+
+  await t.test('a file of almost 5 MB with 10,000 rows is accepted by every tool', async () => {
+    const pad = 'x'.repeat(440), rows = make => Array.from({ length: 10000 }, (_, i) => make(i)).join('\n');
+    const files = {
+      'course-creator': `${HEADERS.join(',')}\n${rows(i => `N${i}${pad},LARGE-${i},10,,50,`)}`,
+      'course-copy': COPY + rows(i => `1,${pad}${i},${i + 2},`),
+      'course-deployer': DEPLOY + rows(i => `1,${pad}${i},${i + 2},`),
+      'activity-dates': `OrgUnitId,OrgUnitCode\n${rows(i => `${i + 1},${pad}${i}`)}`,
+    };
+    for (const [id, csv] of Object.entries(files)) {
+      assert.ok(csv.length > 4.2 * 1024 * 1024 && csv.length <= 5 * 1024 * 1024, `${id}: ${csv.length}`);
+      const res = await upload(id, csv, { copyMode: 'all', start: '2027-02-01T08:00', due: '2027-02-10T23:59', end: '2027-02-12T23:59' }), body = await res.json();
+      assert.equal(res.status, 201, `${id}: ${JSON.stringify(body)}`);
+      assert.equal((await read(`/tools/${id}/jobs/${body.id}/items/rows?limit=1`)).total, 10000);
+      assert.equal((await send(`/tools/${id}/jobs/${body.id}/cancel`)).status, 202);
+      assert.equal((await read(`/tools/${id}/jobs/${body.id}`)).status, 'cancelled');
+    }
+  });
+
+  await t.test('uploads that cannot be used get a clear answer', async () => {
+    const expected = async (res, status, message) => { assert.equal(res.status, status); assert.match((await res.json()).message, message); };
+    await expected(await upload('course-creator', 'x'.repeat(5 * 1024 * 1024 + 1)), 413, /5 MB/);
+    await expected(await upload('course-creator', 'x'.repeat(7 * 1024 * 1024)), 413, /5 MB/);
+    await expected(await upload('course-creator', 'wrong,headers\n1,2'), 400, /SourceCourseName/i);
+    await expected(await upload('course-creator', Buffer.from([0x43, 0xe9, 0x2c])), 400, /UTF-8/);
+    await expected(await upload('course-creator', 'a\0b'), 400, /plain-text/);
+    await expected(await send('/tools/course-creator/jobs', { csv: 'x' }), 415, /multipart/);
+    assert.equal((await upload('nothing', 'x')).status, 404);
+  });
+
+  await t.test('after a restart a session goes on, and a preview is still there', async () => {
+    const { path } = await prepare('course-copy', `${COPY}201,,202,`, { copyMode: 'all' });
+    await app.stop();
+    app = await createApp(loadConfig(), { http });
+    await app.start();
+    assert.equal((await read(path)).status, 'ready');
+    assert.equal((await send(`${path}/cancel`)).status, 202);
+    assert.equal((await send(`${path}/confirm`, { confirmCopy: true })).status, 409);
+  });
+
+  await t.test('without the API settings the tool starts, serves its keys and refuses work', async () => {
+    await app.stop();
+    process.env.D2L_CLIENT_ID = '';
+    app = await createApp(loadConfig(), { http });
+    await app.start();
+    assert.equal((await (await fetch(`${tool}/d2l-api/jwks`)).json()).keys.length, 1);
+    assert.ok((await read('/tools')).tools.every(x => !x.enabled));
+    assert.equal((await read('/context')).apiConfigured, false);
+  });
+
+  assert.deepEqual([...api.problems, ...platform.problems], []);
+});
