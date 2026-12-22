@@ -4,6 +4,8 @@ const {logFailure}=require('../shared/log');
 const {pool}=require('../shared/pool');
 
 const LIVE_TTL_MS=15*60*1000;
+const CHECK_EACH=25; // up to this many library codes are simply checked live, one by one
+const NEW_UNIT_PAGES=100;
 function resolutionError(code,message){return Object.assign(Error(message),{code});}
 function createOrgResolver({store,api,root,now=Date.now,departmentTypeId=null,departmentConfigurationError='D2L_DEPARTMENT_TYPE_ID is not configured or is invalid.'}){
  const requireDepartmentTypeId=()=>{if(!Number.isSafeInteger(departmentTypeId)||departmentTypeId<=0)throw Object.assign(Error(departmentConfigurationError),{code:'DEPARTMENT_TYPE_UNCONFIGURED'});return departmentTypeId;};
@@ -40,7 +42,34 @@ function createOrgResolver({store,api,root,now=Date.now,departmentTypeId=null,de
   await check();
   // "Not found" is not kept: the course may be created a minute later and the CSV uploaded again.
   if(matches.length)try{await store.remember?.(code,matches,verifiedAt);}catch(error){logFailure('resolution_cache_write_failed',error);}
-  return matches;
+  // A course the Creator made exists, even if the Brightspace search does not list it yet.
+  const listed=new Set(matches.map(record=>record.Identifier));
+  return [...matches,...(knownRecords||[]).filter(record=>record.provenance==='creation'&&!listed.has(id(record.Identifier)))];
+ };
+ // Two courses can share a code, and the library does not know today's courses. Asking for every code
+ // would be one request each, so this reads only the org units made after the library's newest ones.
+ // It relies on Brightspace listing org units by ascending id with the last id as bookmark, which D2L
+ // does not document. So the reading starts a little early and must bring back units the library
+ // knows, in order. If it does not, the answer is null and every code is checked live.
+ const newerUnits=async(newestIds,check)=>{
+  if(newestIds.length<2)return null;
+  const start=newestIds.at(-1),known=new Set(newestIds.slice(0,-1)),url=new URL(root+'/orgstructure/');url.searchParams.set('bookmark',start);
+  try{
+   const rows=await api.list(url.href,undefined,{check,maxPages:NEW_UNIT_PAGES,maxItems:100000});
+   let previous=Number(start),seen=false;
+   for(const row of rows){const key=id(row.Identifier),value=Number(key);if(!(value>previous))throw resolutionError('NEW_UNITS_ORDER','Org units are not listed by ascending id.');previous=value;seen||=known.has(key);}
+   if(!seen)throw resolutionError('NEW_UNITS_INCOMPLETE','Known org units are missing from the list.');
+   return rows;
+  }catch(error){if(error.code==='JOB_CANCELLED'||error.persistenceFailure)throw error;logFailure('org_library_new_units_check_failed',error);return null;}
+ };
+ // The library's records, with safeCodes completed: every other code needs a live check.
+ const lookupSafely=async(codes,check)=>{
+  const found=await store.lookup(codes),candidates=[...(found.libraryCodes||[])];
+  if(candidates.length<=CHECK_EACH)return found;
+  await check();const rows=await newerUnits(found.newestIds,check);if(!rows)return found;
+  const newer=new Map();for(const row of rows)newer.set(row.Code,[...(newer.get(row.Code)||[]),id(row.Identifier)]);
+  for(const code of candidates){const known=id(found.get(code)[0].Identifier);if((newer.get(code)||[]).every(value=>value===known))found.safeCodes.add(code);}
+  return found;
  };
  const resultFor=records=>{
   const unique=uniqueById(records),blocked=unique.filter(record=>['deleted','recycled'].includes(lifecycleOf(record)));
@@ -57,14 +86,14 @@ function createOrgResolver({store,api,root,now=Date.now,departmentTypeId=null,de
   return record?.Type?.Id===typeId?record:null;
  },async prepare(codes,check=async()=>{}){
   const unique=[...new Set(codes.filter(Boolean))];if(!unique.length)return {resolve:async()=>{throw Error('Code missing');}};
-  await check();const found=await store.lookup(unique),pending=new Map();
+  await check();const found=await lookupSafely(unique,check),pending=new Map();
   return {resolve(code,check=async()=>{}){if(!pending.has(code))pending.set(code,(async()=>{
    await check();let records=found.get(code)||[];
    if(!found.safeCodes?.has(code))records=await liveLookup(code,records,check);
    return resultFor(records);
   })());return pending.get(code);}};
  },async lookupMatches(codes,check=async()=>{}){
-  const unique=[...new Set(codes.filter(Boolean))],found=await store.lookup(unique),results=new Map();
+  const unique=[...new Set(codes.filter(Boolean))],found=await lookupSafely(unique,check),results=new Map();
   await pool(unique,8,async code=>{
    await check();try{let records=found.get(code)||[];
     if(!found.safeCodes?.has(code))records=await liveLookup(code,records,check);

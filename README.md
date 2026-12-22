@@ -40,12 +40,22 @@ about each other or about the tools.
 
 ## How a course code is found
 
-Every tool looks for codes in the Org Library first. Exactly one current match is used as it is, without
-a request to Brightspace, so a code that was moved to another course today can point to the old one until
-the next synchronization. Brightspace is asked, one request per code, when a code is missing, repeated,
-deleted or unclear in the library, and for every code when the library is more than three days old. A
-course found this way is remembered for 15 minutes; "not found" is not, so a course can be used as soon as
-Brightspace finds it. Rows with only an ID need no lookup.
+Every tool looks for codes in the Org Library first. Two courses can have the same code in Brightspace, so
+a code with exactly one current match is still checked against courses the library does not know yet:
+
+- **Up to 25 such codes in a file:** each one is checked in Brightspace, one request per code.
+- **More than 25:** the app reads only the org units made since the last synchronization, usually a few
+  requests, and checks a code by itself only when one of them has the same code. If that list cannot be
+  trusted (see `newerUnits` in `src/org-library/resolver.js`), every code is checked, and the log says
+  `org_library_new_units_check_failed`.
+
+A code that is missing, repeated, deleted or unclear in the library is always checked in Brightspace, and so
+is every code when the library is more than three days old. A code that belongs to two courses is refused:
+use the ID alone for those. Rows with only an ID need no lookup.
+
+A course found in Brightspace is remembered for 15 minutes; "not found" is not, so a new course can be used
+as soon as Brightspace finds it. What a large file cannot notice is an *existing* course whose code was
+changed since the last synchronization.
 
 ## Changing a screen
 

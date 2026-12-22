@@ -44,12 +44,15 @@ function createOrgLibraryStore({ database, namespace, now = Date.now }) {
 
     // ---------- lookups ----------
 
-    // Returns Map(code -> records); `safeCodes` holds the codes that need no live check: those with
-    // exactly one, current match in a recent library, and those checked live a moment ago. Missing,
-    // repeated, deleted and unclear codes are left for the live check.
+    // Returns Map(code -> records) with
+    //   safeCodes     codes checked live a moment ago: they need no other check
+    //   libraryCodes  codes with exactly one, current match in a recent library: the resolver still
+    //                 makes sure that no newer course has the same code
+    //   newestIds     the newest current org units of the library, newest first, for that check
+    // Missing, repeated, deleted and unclear codes are in neither set, and are checked live.
     lookup: codes => database.transaction(async db => {
-      const found = new Map(), safeCodes = new Set(), state = await readState(db);
-      found.safeCodes = safeCodes;
+      const found = new Map(), safeCodes = new Set(), libraryCodes = new Set(), state = await readState(db);
+      Object.assign(found, { safeCodes, libraryCodes, newestIds: [] });
       if (!codes.length) return found;
       const { rows: overlays } = await db.query(
         'SELECT code, matches, verified_at AS "verifiedAt" FROM org_library_live WHERE namespace = $1 AND code_hash = ANY($2) AND verified_at > $3',
@@ -77,7 +80,13 @@ function createOrgLibraryStore({ database, namespace, now = Date.now }) {
         if (matches.size) found.set(code, [...matches.values()]);
         const [only] = matches.values();
         const trusted = matches.size === 1 && only.lifecycle === 'current' && now() - Math.max(state?.asOf ?? 0, only.observedAt ?? 0) <= TRUST_MS;
-        if (overlay || trusted) safeCodes.add(code);
+        if (overlay) safeCodes.add(code);
+        else if (trusted) libraryCodes.add(code);
+      }
+      if (libraryCodes.size && state?.generation) {
+        found.newestIds = (await db.query(
+          `SELECT identifier FROM org_library_unit WHERE namespace = $1 AND generation = $2 AND record->>'lifecycle' = 'current'
+            ORDER BY identifier::numeric DESC LIMIT 6`, [namespace, state.generation])).rows.map(row => row.identifier);
       }
       return found;
     }, { readOnly: true }),

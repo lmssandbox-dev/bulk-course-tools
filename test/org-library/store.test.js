@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { testDatabase } = require('../helpers/database');
 const { createOrgLibraryStore } = require('../../src/org-library/store');
+const { createBrightspaceClient } = require('../../src/api/client');
 const { createOrgResolver } = require('../../src/org-library/resolver');
 
 const record = (Identifier, Code, observedAt = 1, lifecycle = 'current') => ({ Identifier, Code, Name: `Course ${Code}`, Type: { Id: 3, Code: 'Course Offering' }, lifecycle, deleted: lifecycle !== 'current', observedAt });
@@ -54,42 +55,91 @@ test('org library in PostgreSQL', async t => {
     assert.deepEqual((await s.store.lookup(['A'])).get('A').map(r => r.Identifier), ['2']);
   });
 
-  await t.test('Brightspace is asked only about codes the library cannot answer alone', async () => {
-    const s = setup(), DAY = 86400000, codes = Array.from({ length: 5000 }, (_, i) => `C${i}`), asked = [];
-    let later = false;
-    s.time = 100 * DAY;
-    const resolver = createOrgResolver({
-      store: s.store, root: 'https://tenant.example/d2l/api/lp/1.60', now: () => s.time,
-      api: { list: async url => { const code = new URL(url).searchParams.get('exactOrgUnitCode'); asked.push(code); return code === 'MISSING' || (code === 'LATER' && !later) ? [] : [{ Identifier: '1', Code: code, Name: code, Type: { Id: 3 } }]; } },
+  await t.test('codes are checked with few requests, and a new course with the same code is noticed', async st => {
+    const DAY = 86400000, codes = Array.from({ length: 5000 }, (_, i) => `C${i}`), type = { Id: 3, Code: 'Course Offering' };
+    // A Brightspace that lists org units by id, 100 per page, after the bookmark.
+    async function site({ list } = {}) {
+      const s = setup(), units = new Map(codes.map((code, i) => [i + 1, code])), asked = [], pages = [];
+      s.time = 100 * DAY;
+      const at = s.time - DAY;
+      await s.load([
+        ...codes.map((code, i) => record(String(i + 1), code, at)),
+        record('5001', 'TWICE', at), record('5002', 'TWICE', at), record('5003', 'REUSED', at), record('5004', 'REUSED', at, 'deleted'),
+        record('5005', 'DELETED', at, 'deleted'), record('5006', 'UNKNOWN', at, 'unknown'),
+      ], { fullAt: at });
+      for (const [key, code] of [[5001, 'TWICE'], [5002, 'TWICE'], [5003, 'REUSED'], [5006, 'UNKNOWN']]) units.set(key, code);
+      const row = ([key, code]) => ({ Identifier: String(key), Code: code, Name: code, Type: type });
+      const client = createBrightspaceClient({ leRoot: 'https://tenant.example/d2l/api/le/1.97', get: async href => {
+        const url = new URL(href), code = url.searchParams.get('exactOrgUnitCode'), all = [...units].sort((a, b) => a[0] - b[0]);
+        if (code !== null) { asked.push(code); return { Items: all.filter(unit => unit[1] === code).map(row), PagingInfo: { HasMoreItems: false } }; }
+        pages.push(url.searchParams.get('bookmark'));
+        if (list) return list(all.map(row));
+        const rest = all.filter(unit => unit[0] > Number(url.searchParams.get('bookmark'))), page = rest.slice(0, 100);
+        return { Items: page.map(row), PagingInfo: { HasMoreItems: rest.length > 100, Bookmark: String(page.at(-1)?.[0] ?? '') } };
+      } });
+      const resolver = createOrgResolver({ store: s.store, api: client, root: 'https://tenant.example/d2l/api/lp/1.60', now: () => s.time });
+      const resolveAll = async list => { const session = await resolver.prepare(list); return Promise.all(list.map(code => session.resolve(code).then(r => r.Identifier, e => e.code))); };
+      return { s, units, asked, pages, resolver, resolveAll };
+    }
+    const ids = codes.map((_, i) => String(i + 1));
+
+    await st.test('5,000 known codes: one request', async () => {
+      const { resolveAll, asked, pages } = await site();
+      assert.deepEqual(await resolveAll(codes), ids);
+      assert.deepEqual([asked.length, pages.length], [0, 1]);
     });
-    const at = s.time - DAY;
-    await s.load([
-      ...codes.map((code, i) => record(String(i + 1), code, at)),
-      record('9001', 'TWICE', at), record('9002', 'TWICE', at), record('9003', 'REUSED', at), record('9004', 'REUSED', at, 'deleted'),
-      record('9005', 'DELETED', at, 'deleted'), record('9006', 'UNKNOWN', at, 'unknown'),
-    ], { fullAt: at });
-
-    const session = await resolver.prepare(codes);
-    for (const [i, code] of codes.entries()) assert.equal((await session.resolve(code)).Identifier, String(i + 1));
-    assert.deepEqual(asked, []);
-
-    const unclear = ['TWICE', 'REUSED', 'DELETED', 'UNKNOWN', 'MISSING'];
-    await resolver.lookupMatches([...unclear, 'C1']);
-    assert.deepEqual(asked.sort(), [...unclear].sort());
-
-    // Not found, then created by hand: the next upload finds it, and only a found course is remembered.
-    asked.length = 0;
-    await assert.rejects((await resolver.prepare(['LATER'])).resolve('LATER'), { code: 'CODE_NOT_FOUND' });
-    later = true;
-    for (let i = 0; i < 2; i++) assert.equal((await (await resolver.prepare(['LATER'])).resolve('LATER')).Identifier, '1');
-    assert.deepEqual(asked, ['LATER', 'LATER']);
-
-    // The library stopped refreshing: every code is checked again, except a course created since.
-    asked.length = 0;
-    s.time += 3 * DAY;
-    await s.store.registerCreated({ Identifier: '9100', Name: 'New', Code: 'NEW', createdAt: s.time });
-    await resolver.lookupMatches(['C1', 'NEW']);
-    assert.deepEqual(asked, ['C1']);
+    await st.test('a course made today with a known code is refused; the others are not asked', async () => {
+      const { resolveAll, units, asked, pages } = await site();
+      for (let i = 0; i < 250; i++) units.set(6000 + i, `NEW${i}`);
+      units.set(6300, 'C7');
+      const result = await resolveAll(codes);
+      assert.equal(result[7], 'CODE_NOT_UNIQUE');
+      assert.deepEqual(result.toSpliced(7, 1), ids.toSpliced(7, 1));
+      assert.deepEqual(asked, ['C7']);
+      assert.equal(pages.length, 3);
+    });
+    await st.test('a small file checks each code, so a changed code is noticed too', async () => {
+      const { resolveAll, units, asked, pages } = await site();
+      units.set(1, 'RENAMED'); units.set(2, 'C0');
+      assert.deepEqual(await resolveAll(['C0', 'C5']), ['2', '6']);
+      assert.deepEqual([asked, pages], [['C0', 'C5'], []]);
+    });
+    await st.test('missing, repeated, deleted and unclear codes are always asked', async () => {
+      const { resolver, asked } = await site(), unclear = ['TWICE', 'REUSED', 'DELETED', 'UNKNOWN', 'MISSING'];
+      await resolver.lookupMatches([...unclear, ...codes]);
+      assert.deepEqual(asked.sort(), [...unclear].sort());
+    });
+    for (const [name, list] of Object.entries({
+      'ignores the bookmark': rows => ({ Items: rows, PagingInfo: { HasMoreItems: false } }),
+      'uses another order': rows => ({ Items: rows.slice(-4).reverse(), PagingInfo: { HasMoreItems: false } }),
+      'leaves out known units': () => ({ Items: [], PagingInfo: { HasMoreItems: false } }),
+      'refuses the request': () => { throw Object.assign(new Error('no'), { response: { status: 400 } }); },
+    })) await st.test(`every code is checked when the list ${name}`, async () => {
+      const { resolveAll, units, asked } = await site({ list }), some = codes.slice(0, 40);
+      units.set(6300, 'C7');
+      assert.equal((await resolveAll(some))[7], 'CODE_NOT_UNIQUE');
+      assert.equal(asked.length, 40);
+    });
+    await st.test('not found, then created by hand: the next upload finds it', async () => {
+      const { resolveAll, units, asked } = await site();
+      assert.deepEqual(await resolveAll(['LATER']), ['CODE_NOT_FOUND']);
+      units.set(6000, 'LATER');
+      for (let i = 0; i < 2; i++) assert.deepEqual(await resolveAll(['LATER']), ['6000']);
+      assert.deepEqual(asked, ['LATER', 'LATER']); // a found course is remembered for 15 minutes
+    });
+    await st.test('a course made by the Creator counts before the search lists it, and beside a duplicate', async () => {
+      const { s, resolveAll, units } = await site();
+      await s.store.registerCreated({ Identifier: '7000', Name: 'Mine', Code: 'MINE', createdAt: s.time });
+      assert.deepEqual(await resolveAll(['MINE']), ['7000']);
+      units.set(7000, 'MINE'); units.set(7001, 'MINE');
+      assert.deepEqual(await resolveAll(['MINE']), ['CODE_NOT_UNIQUE']);
+    });
+    await st.test('a library that stopped refreshing is not trusted', async () => {
+      const { s, resolveAll, asked } = await site();
+      s.time += 3 * DAY;
+      await resolveAll(codes.slice(0, 40));
+      assert.equal(asked.length, 40);
+    });
   });
 
   await t.test('a course created here is found until the data set knows better', async () => {
