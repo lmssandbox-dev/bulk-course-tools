@@ -21,9 +21,10 @@ function createTicker({ name, run, activeMs, idleMs, settleMs = 3 * 60 * 1000, n
     running = (async () => {
       let delay;
       try {
-        if (await run()) lastWork = now();
+        const worked = await run();
+        if (worked) lastWork = now();
         failures = 0;
-        delay = now() - lastWork < settleMs ? activeMs : idleMs;
+        delay = worked || now() - lastWork < settleMs ? activeMs : idleMs; // settleMs may be 0
       } catch (error) {
         logFailure(`${name}_tick_failed`, error);
         delay = Math.min(60000, activeMs * 2 ** ++failures);
