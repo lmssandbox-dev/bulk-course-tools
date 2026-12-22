@@ -56,10 +56,11 @@ test('org library in PostgreSQL', async t => {
 
   await t.test('Brightspace is asked only about codes the library cannot answer alone', async () => {
     const s = setup(), DAY = 86400000, codes = Array.from({ length: 5000 }, (_, i) => `C${i}`), asked = [];
+    let later = false;
     s.time = 100 * DAY;
     const resolver = createOrgResolver({
       store: s.store, root: 'https://tenant.example/d2l/api/lp/1.60', now: () => s.time,
-      api: { list: async url => { const code = new URL(url).searchParams.get('exactOrgUnitCode'); asked.push(code); return code === 'MISSING' ? [] : [{ Identifier: '1', Code: code, Name: code, Type: { Id: 3 } }]; } },
+      api: { list: async url => { const code = new URL(url).searchParams.get('exactOrgUnitCode'); asked.push(code); return code === 'MISSING' || (code === 'LATER' && !later) ? [] : [{ Identifier: '1', Code: code, Name: code, Type: { Id: 3 } }]; } },
     });
     const at = s.time - DAY;
     await s.load([
@@ -75,6 +76,13 @@ test('org library in PostgreSQL', async t => {
     const unclear = ['TWICE', 'REUSED', 'DELETED', 'UNKNOWN', 'MISSING'];
     await resolver.lookupMatches([...unclear, 'C1']);
     assert.deepEqual(asked.sort(), [...unclear].sort());
+
+    // Not found, then created by hand: the next upload finds it, and only a found course is remembered.
+    asked.length = 0;
+    await assert.rejects((await resolver.prepare(['LATER'])).resolve('LATER'), { code: 'CODE_NOT_FOUND' });
+    later = true;
+    for (let i = 0; i < 2; i++) assert.equal((await (await resolver.prepare(['LATER'])).resolve('LATER')).Identifier, '1');
+    assert.deepEqual(asked, ['LATER', 'LATER']);
 
     // The library stopped refreshing: every code is checked again, except a course created since.
     asked.length = 0;

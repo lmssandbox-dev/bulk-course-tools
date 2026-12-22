@@ -43,8 +43,9 @@ about each other or about the tools.
 Every tool looks for codes in the Org Library first. Exactly one current match is used as it is, without
 a request to Brightspace, so a code that was moved to another course today can point to the old one until
 the next synchronization. Brightspace is asked, one request per code, when a code is missing, repeated,
-deleted or unclear in the library, and for every code when the library is more than three days old. The
-answer is reused for 15 minutes. Rows with only an ID need no lookup.
+deleted or unclear in the library, and for every code when the library is more than three days old. A
+course found this way is remembered for 15 minutes; "not found" is not, so a course can be used as soon as
+Brightspace finds it. Rows with only an ID need no lookup.
 
 ## Changing a screen
 

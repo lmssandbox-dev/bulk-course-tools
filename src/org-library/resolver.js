@@ -38,8 +38,8 @@ function createOrgResolver({store,api,root,now=Date.now,departmentTypeId=null,de
    matches.push({Identifier:identifier,Code:row.Code,Name:typeof row.Name==='string'?row.Name:'',Type:type,lifecycle,deleted:lifecycle==='deleted',provenance:lifecycle==='live-verified'?'live-verified':'live',verifiedAt});
   }
   await check();
-  // Cache empty complete lookups too, so absent/archived codes do not trigger one request per job.
-  try{await store.remember?.(code,matches,verifiedAt);}catch(error){logFailure('resolution_cache_write_failed',error);}
+  // "Not found" is not kept: the course may be created a minute later and the CSV uploaded again.
+  if(matches.length)try{await store.remember?.(code,matches,verifiedAt);}catch(error){logFailure('resolution_cache_write_failed',error);}
   return matches;
  };
  const resultFor=records=>{
