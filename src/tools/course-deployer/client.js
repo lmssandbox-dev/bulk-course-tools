@@ -23,45 +23,7 @@ function createSourceDeploymentClient({api,http,oauth,baseUrl,lpVersion,delay=ms
   }
   const read=url=>rateLimited(()=>api.read(url));
   const errorInfo=error=>({httpStatus:error?.httpStatus??error?.status??error?.response?.status??null});
-  function validationFailure(error,stage,orgUnitId,code){
-    const status=error?.status??error?.response?.status;
-    const httpStatus=Number.isInteger(status)?status:null;
-    code=code||(error?.code==='LP_VERSION_UNSUPPORTED'?'LP_VERSION_UNSUPPORTED':'API_READ_FAILED');
-    const label={source:'Source Course validation',sourceMetadata:'Source display-name lookup',replica:'Replica Course Offering lookup'}[stage];
-    const detail=code==='LP_VERSION_UNSUPPORTED'?'Set D2L_LP_VERSION to 1.53 or later.':code==='INVALID_RESPONSE'?'Brightspace returned an incomplete or unexpected response.':httpStatus===403?'Check the OAuth read scopes and Service User permissions.':httpStatus===404?'Check the ID, org-unit type and supported LP version.':httpStatus===401?'Check API authentication and granted read scopes.':httpStatus===429?'Brightspace rate limit reached; try a new preview later.':'Check API connectivity and availability.';
-    return Object.assign(new Error(`${label} for ${orgUnitId} failed (LP ${version||'invalid'}${httpStatus?`, HTTP ${httpStatus}`:''}). ${detail}`),{code:'REPLICATION_VALIDATION',stage,orgUnitId,httpStatus,reason:code});
-  }
-  async function validationRead(path,stage,orgUnitId){
-    try{configured();return await read(`${root}/${path}`);}
-    catch(error){throw validationFailure(error,stage,orgUnitId);}
-  }
   return {
-    async resolveCode(code){
-      configured();const url=new URL(`${root}/orgstructure/`);url.searchParams.set('exactOrgUnitCode',code);
-      const matches=await api.list(url.href);
-      const ids=[...new Set(matches.filter(row=>row.Code===code).map(row=>id(row.Identifier)))];
-      if(ids.length!==1)throw Error('Course code must match exactly one accessible org unit');
-      return ids[0];
-    },
-    async source(value){
-      const orgUnitId=id(value);
-      // This authoritative source-specific GET must succeed. Display metadata is optional.
-      const result=await validationRead(`sourceCourses/${orgUnitId}/reofferedCourses`,'source',orgUnitId);
-      if(!result||!Array.isArray(result.ReofferedCourses))throw validationFailure(null,'source',orgUnitId,'INVALID_RESPONSE');
-      let row;
-      try{row=await validationRead(`orgstructure/${orgUnitId}`,'sourceMetadata',orgUnitId);}
-      catch(error){
-        if(error.httpStatus!==403)throw error;
-        return {orgUnitId,name:`Source Course ${orgUnitId}`,code:null,warning:`Source Course ${orgUnitId} validated. Its display name is unavailable (HTTP 403); the source ID will be used.`};
-      }
-      if(String(row?.Identifier)!==orgUnitId||typeof row?.Name!=='string')throw validationFailure(null,'sourceMetadata',orgUnitId,'INVALID_RESPONSE');
-      return {orgUnitId,name:row.Name,code:row.Code??null};
-    },
-    async target(value){
-      const orgUnitId=id(value),row=await validationRead(`courses/${orgUnitId}`,'replica',orgUnitId);
-      if(String(row?.Identifier)!==orgUnitId||typeof row?.Name!=='string'||typeof row?.IsActive!=='boolean')throw validationFailure(null,'replica',orgUnitId,'INVALID_RESPONSE');
-      return {orgUnitId,name:row.Name,code:row.Code??null,isActive:row.IsActive};
-    },
     async setActive(value,desired,beforeWrite){
       configured();const orgUnitId=id(value),url=`${root}/courses/${orgUnitId}`;
       if(typeof desired!=='boolean')throw Error('Invalid active state');

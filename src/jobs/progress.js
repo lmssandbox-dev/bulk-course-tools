@@ -22,7 +22,9 @@ function jobProgress(job, tool, time = Date.now()) {
   // No estimate from the first few items: it would jump around.
   let remainingMs = null;
   if (active && !paused && processed < total && elapsedMs >= 15000) {
-    const rate = planning ? (Number(job[`${prefix}SampleCount`]) >= 3 ? Number(job[`${prefix}RatePerMs`]) || 0 : 0) : processed >= 20 ? processed / elapsedMs : 0;
+    // Reading activities takes a different time for each course, so Activity Dates measures its own rate.
+    const measured = planning && job.progress.phase !== 'codes';
+    const rate = measured ? (Number(job[`${prefix}SampleCount`]) >= 3 ? Number(job[`${prefix}RatePerMs`]) || 0 : 0) : processed >= 20 ? processed / elapsedMs : 0;
     if (rate > 0) remainingMs = Math.round((total - processed) / rate);
   }
   return {

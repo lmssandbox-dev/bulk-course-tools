@@ -3,19 +3,19 @@
 // Tool 3, Course Deployer: resets replica courses with a full copy of their source course.
 
 const { createSourceDeploymentClient } = require('./client');
-const { createDeploymentJobs } = require('./jobs');
+const { createDeploymentJobs, HEADERS } = require('./jobs');
 const { createCopyCheckStore } = require('./copy-check-store');
 const { createCopyMonitor } = require('./monitor');
 
 const FINISHED = ['submitted', 'submittedWithErrors', 'outcomeUnknown', 'interrupted', 'failed', 'activationWithErrors'];
 
-module.exports = function createCourseDeployer({ api, orgLibrary, database, jobStore, onCopyCheck = () => {} }) {
+module.exports = function createCourseDeployer({ api, courseCodes, database, jobStore, onCopyCheck = () => {} }) {
   const enabled = () => ['manageCourses:deploy:manage', 'orgunits:course:update'].every(api.can);
   const client = createSourceDeploymentClient({ api: api.client, http: api.http, oauth: api.oauth, baseUrl: api.baseUrl, lpVersion: api.lpVersion });
   const copyChecks = createCopyCheckStore({ database, namespace: jobStore.namespace });
   return {
-    id: 'course-deployer', view: require('./view'), csvHeaders: ['SourceOrgUnitId', 'SourceOrgUnitCode', 'ReplicaOrgUnitId', 'ReplicaOrgUnitCode'], confirmation: 'confirmReset', enabled,
-    jobs: createDeploymentJobs({ client, enabled, orgResolver: orgLibrary.resolver, resolveCode: code => client.resolveCode(code) }),
+    id: 'course-deployer', view: require('./view'), csvHeaders: HEADERS, confirmation: 'confirmReset', enabled,
+    jobs: createDeploymentJobs({ client, enabled, courseCodes }),
     canConfirm: enabled,
     counts(job) {
       const { total = 0, ...byStatus } = job.deploymentSummary ?? {};

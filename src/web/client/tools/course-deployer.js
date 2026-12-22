@@ -9,7 +9,7 @@ export default {
   id: 'course-deployer', icon: 'tier3:classes', name: 'Deploy to replicas', description: 'Replace the content of replica courses with a source course.',
   intro: 'Replace everything inside replica courses with the content of their source course. Nothing changes until you confirm in step 2.',
   steps: ['Upload file', 'Check courses', 'Deploy'], fileLabel: 'Source courses and replicas, CSV file', checkButton: 'Check courses',
-  columns: [['SourceOrgUnitId or SourceOrgUnitCode', 'The source course'], ['ReplicaOrgUnitId or ReplicaOrgUnitCode', 'The course to replace, one per row']],
+  columns: [['SourceOrgUnitCode', 'The code of the source course'], ['ReplicaOrgUnitCode', 'The code of the course to replace, one per row']],
   help: ['Each replica is made inactive, receives the source course, and is made active again.', 'Brightspace copies in the background, so a replica can be active before its content is complete. Use Check copies to follow it.', 'If Brightspace gives no clear answer, the replica is marked and is not deployed again.'],
   confirmation: 'confirmReset', critical: true,
   warning: c => count(c.ready, 'Everything inside {0} replica course is replaced with the source course. The replica is inactive for a short time while it is prepared.', 'Everything inside the {0} replica courses is replaced with the source course. Each replica is inactive for a short time while it is prepared.'),

@@ -67,7 +67,7 @@ export default {
   id: 'activity-dates', icon: 'tier3:calendar', name: 'Set activity dates', description: 'Change start, due and end dates across many courses.',
   intro: 'Change start, due and end dates for activities across many courses. You see every change before it is applied.',
   steps: ['Courses and dates', 'Check changes', 'Apply dates'], fileLabel: 'Course list, CSV file', checkButton: 'Check changes',
-  columns: [['OrgUnitId', 'The course ID, if you use IDs'], ['OrgUnitCode', 'The course code, if you use codes']],
+  columns: [['OrgUnitCode', 'The code of the course']],
   help: ['Every activity is read first. You see its current and new dates before anything changes.', 'With dates by title, activities that match no rule stay as they are. An activity that matches two rules stops the check.', 'Every course in the file must be found, so correct the rows with a problem and upload the file again.'],
   settings: () => html`<bct-dates-settings></bct-dates-settings>`,
   confirmation: 'confirmDates', allOrNothing: true,

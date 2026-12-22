@@ -33,26 +33,20 @@ envVarGroups:
       - key: D2L_TOKEN_URL
         value: https://auth.brightspace.com/core/connect/token
       - key: D2L_SCOPE
-        value: "core:*:* organizations:organization:read organizations:organization:create organizations:organization:delete organizations:organizationtypes:read orgunits:course:read orgunits:course:update orgunits:sourcecourses:read orgunits:sourcecourses:write manageCourses:deploy:manage datasets:bds:read dropbox:folders:read dropbox:folders:write quizzing:quizzes:read quizzing:quizzes:write discussions:forums:readonly discussions:topics:readonly discussions:topics:manage"
+        value: "core:*:* organizations:organization:read orgunits:course:read orgunits:course:update orgunits:sourcecourses:write manageCourses:deploy:manage dropbox:folders:read dropbox:folders:write quizzing:quizzes:read quizzing:quizzes:write discussions:forums:readonly discussions:topics:readonly discussions:topics:manage"
       - key: D2L_LP_VERSION
         value: "1.60"
       - key: D2L_LE_VERSION
         value: "1.97"
       - key: D2L_API_ALLOWED_ROLES
         value: Administrator   # comma-separated LTI roles; empty lets everyone who can launch in
-      - key: D2L_DEPARTMENT_TYPE_ID
-        sync: false
-      - key: ORG_LIBRARY_SYNC_ENABLED
-        value: "true"
-      - key: ORG_LIBRARY_SYNC_HOUR_UTC
-        value: "6"
 
 services:
   - type: web
     name: bulk-course-tools
     runtime: node
     # The free plan sleeps after 15 minutes without visits, and a running job waits until the next
-    # visit. A paid plan keeps large jobs and the nightly Org Library going.
+    # visit. A paid plan keeps large jobs going.
     plan: free
     buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
     startCommand: npm start

@@ -3,7 +3,7 @@ import { html, nothing } from 'lit';
 import { download, get, post } from '../api.js';
 import { count, dateTime, duration, language, number, serverText, t } from '../i18n.js';
 import { alert, confirmDialog, course, header, loading, Page, pager, stat, steps, table, tabs } from '../parts.js';
-import { ACTIVE } from '../states.js';
+import { ACTIVE, checkingText } from '../states.js';
 
 const SIZE = 50, POLL_MS = 2000;
 const TABS = { attention: 'Needs attention', progress: 'In progress', done: 'Done', ready: 'Ready', waiting: 'Waiting', out: 'Left out' };
@@ -79,10 +79,11 @@ class Job extends Page {
   }
 
   #checking() {
-    const { processed, total, remainingMs } = this.job.progress;
+    const { phase, processed, total, remainingMs } = this.job.progress;
     return html`${this.#head(t('Checking {0}', this.job.fileName), t('Nothing changes in Brightspace during the check. You can leave this page.'), html`<d2l-button ?disabled=${this.busy} @click=${() => this.#send('cancel')}>${t('Cancel')}</d2l-button>`)}
       ${steps(this.tool.steps, 1)}
-      <section class="box"><d2l-progress label=${[total ? t('{0} of {1} checked', number(processed), number(total)) : t('Reading the file'), remainingMs ? t('about {0} left', duration(remainingMs)) : ''].filter(Boolean).join(', ')} value=${processed} max=${Math.max(1, total)}></d2l-progress></section>`;
+      <section class="box stack"><d2l-progress label=${[checkingText(this.job.progress), remainingMs ? t('about {0} left', duration(remainingMs)) : ''].filter(Boolean).join(', ')} value=${processed} max=${Math.max(1, total)}></d2l-progress>
+        ${phase === 'activities' ? nothing : html`<p class="d2l-body-small">${t('Each course code is looked up in Brightspace, so a large file takes some minutes.')}</p>`}</section>`;
   }
   #review(c) {
     const { tool, job } = this, open = job.status === 'ready' && !job.expired, nothingToDo = open && c.ready - (tool.allOrNothing ? c.same : 0) <= 0, dialog = tool.review.dialog(c);
@@ -138,7 +139,7 @@ class Job extends Page {
     if (phase === 'run') return html`${this.#running()}${failure}`;
     if (!this.results) return html`${failure}${loading()}`;
     const { counts, states } = this.results, c = Object.assign({ ready: 0, out: 0, done: 0, attention: 0, waiting: 0, progress: 0 }, counts);
-    c.all = Object.values(counts).reduce((sum, n) => sum + n, 0); c.same = states.ready?.unchanged ?? 0; c.templates = states.attention?.templateProblem ?? 0;
+    c.all = Object.values(counts).reduce((sum, n) => sum + n, 0); c.same = states.ready?.unchanged ?? 0;
     return html`${failure}${phase === 'review' ? this.#review(c) : this.#finished(c)}`;
   }
 }

@@ -5,12 +5,12 @@ PostgreSQL database on Neon.
 
 | Tool | What it does | Upload columns |
 |---|---|---|
-| Course Creator | Creates Source Courses from templates and puts the templates under their Department | see `HEADERS` in `src/tools/course-creator/jobs.js` |
-| Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitId, OriginOrgUnitCode, DestinationOrgUnitId, DestinationOrgUnitCode` |
-| Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitId, SourceOrgUnitCode, ReplicaOrgUnitId, ReplicaOrgUnitCode` |
-| Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitId, OrgUnitCode` |
+| Course Creator | Creates Source Courses from templates | `SourceCourseName, SourceCourseCode, TemplateCode` |
+| Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitCode, DestinationOrgUnitCode` |
+| Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitCode, ReplicaOrgUnitCode` |
+| Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitCode` |
 
-A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
+Courses and templates are always given by org code, never by Brightspace id. A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
 confirmation, work in the background, report as CSV.
 
 **Status:** the server and the screens are complete. They are tested with a stand-in for Brightspace,
@@ -31,7 +31,7 @@ of a module is in its folder, and is applied at every start.
 | `src/tools/activity-dates` | Tool 4 | none of its own |
 | `src/reports` | The CSV report of each tool, in English, Spanish and Portuguese | none |
 | `src/jobs` | Jobs of all tools: upload, preview, confirmation, progress, saving | `jobs_*` |
-| `src/org-library` | The nightly copy of org units, used to find a course by its code | `org_library_*` |
+| `src/course-codes` | Finds a course in Brightspace by its code | none |
 | `src/web` | The pages, made with [Brightspace UI](https://github.com/BrightspaceUI/) components | none |
 | `src/database`, `src/shared` | Connection and small helpers | none |
 
@@ -40,22 +40,20 @@ about each other or about the tools.
 
 ## How a course code is found
 
-Every tool looks for codes in the Org Library first. Two courses can have the same code in Brightspace, so
-a code with exactly one current match is still checked against courses the library does not know yet:
+Brightspace works with ids, so every code in a file has to be turned into one. After the upload, the app
+asks Brightspace for each *different* code, one request per code:
 
-- **Up to 25 such codes in a file:** each one is checked in Brightspace, one request per code.
-- **More than 25:** the app reads only the org units made since the last synchronization, usually a few
-  requests, and checks a code by itself only when one of them has the same code. If that list cannot be
-  trusted (see `newerUnits` in `src/org-library/resolver.js`), every code is checked, and the log says
-  `org_library_new_units_check_failed`.
+    GET /d2l/api/lp/<version>/orgstructure/?exactOrgUnitCode=<code>
 
-A code that is missing, repeated, deleted or unclear in the library is always checked in Brightspace, and so
-is every code when the library is more than three days old. A code that belongs to two courses is refused:
-use the ID alone for those. Rows with only an ID need no lookup.
+It keeps no list of courses of its own, so the answer is always current: a course made a minute ago is
+found, and one that was deleted (archived) is not. The page shows how many codes are done and about how
+much time is left. In a simulation with the app's rate limit, 5,000 codes took 2 to 5 minutes, depending
+on how fast Brightspace answers.
 
-A course found in Brightspace is remembered for 15 minutes; "not found" is not, so a new course can be used
-as soon as Brightspace finds it. What a large file cannot notice is an *existing* course whose code was
-changed since the last synchronization.
+- Two courses can have the same code in Brightspace. Such a code is refused, because the app cannot know
+  which one is meant.
+- Course Creator also looks up the new codes. A Source Course that exists already is skipped. The code of
+  an archived course looks free.
 
 ## Changing a screen
 
@@ -128,10 +126,10 @@ Good to know:
 
 | Needed for | Scopes |
 |---|---|
-| All tools: finding courses | `organizations:organization:read` `orgunits:course:read` `core:*:*` |
-| Org Library | `datasets:bds:read` |
-| Course Creator | `orgunits:sourcecourses:write` `organizations:organization:create` `organizations:organization:delete` `organizations:organizationtypes:read` |
-| Course Deployer | `manageCourses:deploy:manage` `orgunits:course:update` `orgunits:sourcecourses:read` |
+| All tools: finding courses | `organizations:organization:read` |
+| Course Creator | `orgunits:sourcecourses:write` |
+| Course Copy | `core:*:*` |
+| Course Deployer | `manageCourses:deploy:manage` `orgunits:course:read` `orgunits:course:update` `core:*:*` |
 | Activity Dates | `dropbox:folders:read` `dropbox:folders:write` `quizzing:quizzes:read` `quizzing:quizzes:write` `discussions:forums:readonly` `discussions:topics:readonly` `discussions:topics:manage` |
 
 `core:*:*` is [D2L's fallback](https://docs.valence.desire2learn.com/basic/oauth2.html) for routes

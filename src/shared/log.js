@@ -8,8 +8,6 @@ function logFailure(event, error, context = {}) {
     event, time: new Date().toISOString(), tool: safe(context.tool), action: safe(context.action), jobId: safe(context.jobId),
     error: safe(error?.name) || 'Error', code: safe(String(error?.code || '')), httpStatus: Number.isInteger(status) ? status : undefined,
     persistence: error?.persistenceFailure || undefined,
-    datasetField: safe(error?.datasetField), datasetReason: safe(error?.datasetReason), datasetExtract: safe(error?.datasetExtract),
-    datasetRecord: Number.isSafeInteger(error?.datasetRecord) ? error.datasetRecord : undefined,
   }));
 }
 

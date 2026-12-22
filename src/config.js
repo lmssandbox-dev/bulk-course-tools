@@ -55,12 +55,6 @@ function loadConfig() {
       leVersion: version('D2L_LE_VERSION', '1.97'),
     },
     allowedRoles: list(env('D2L_API_ALLOWED_ROLES', '')).map(role => role.toLowerCase()), // empty: everyone who can launch
-    orgLibrary: {
-      departmentTypeId: env('D2L_DEPARTMENT_TYPE_ID', '') ? wholeNumber('D2L_DEPARTMENT_TYPE_ID', '', 1, Number.MAX_SAFE_INTEGER) : null,
-      syncEnabled: flag('ORG_LIBRARY_SYNC_ENABLED', true),
-      syncHourUtc: wholeNumber('ORG_LIBRARY_SYNC_HOUR_UTC', 6, 0, 23),
-      schemaId: env('ORG_LIBRARY_SCHEMA_ID', ''),
-    },
   };
 }
 

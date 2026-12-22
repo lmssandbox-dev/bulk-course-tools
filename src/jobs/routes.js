@@ -6,7 +6,7 @@
 //   GET  /jobs?tool=&status=&file=            one list across the tools
 //   POST /tools/:tool/jobs                    upload a CSV and prepare a preview
 //   GET  /tools/:tool/jobs/:id                status and progress, for polling
-//   GET  /tools/:tool/jobs/:id/items/:list    rows, courses, tasks or templates, in pages
+//   GET  /tools/:tool/jobs/:id/items/:list    rows, courses or tasks, in pages
 //   GET  /tools/:tool/jobs/:id/results       the lines a page shows, by group, in pages
 //   GET  /tools/:tool/jobs/:id/retry         the rows to correct, as a CSV to upload again
 //   POST /tools/:tool/jobs/:id/:action        confirm, cancel, or an action of the tool

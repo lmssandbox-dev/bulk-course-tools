@@ -1,42 +1,28 @@
 'use strict';
 const {parse}=require('csv-parse/sync');
-const {id}=require('../../shared/id');
 const {pool}=require('../../shared/pool');
 const {canActivateTarget,targetStatus}=require('./outcomes');
 const {countReplicas}=require('./progress');
+const HEADERS=['SourceOrgUnitCode','ReplicaOrgUnitCode'];
 const invalid=message=>Object.assign(new Error(message),{code:'INVALID_CSV'});
 function parseDeploymentCsv(text){
  if(typeof text!=='string'||Buffer.byteLength(text)>5*1024*1024)throw invalid('Use a UTF-8 CSV of at most 5 MB.');
  let records;try{records=parse(text,{bom:true,trim:true,info:true,relax_column_count:true});}catch{throw invalid('Malformed CSV.');}
  const header=records.shift()?.record;
- const extended=['SourceOrgUnitId','SourceOrgUnitCode','ReplicaOrgUnitId','ReplicaOrgUnitCode'];
- const modern=header?.length===4&&extended.every(h=>header.includes(h));
- if(!modern)throw invalid('Headers must be SourceOrgUnitId,SourceOrgUnitCode,ReplicaOrgUnitId,ReplicaOrgUnitCode.');
+ if(header?.length!==HEADERS.length||!HEADERS.every(name=>header.includes(name)))throw invalid(`Headers must be ${HEADERS.join(',')}.`);
  if(records.length>10000)throw invalid('At most 10,000 mappings are supported.');
- const targets=new Map();
  const rows=records.map(({record,info})=>{
   const row={row:info.lines,status:'pending'};
   if(record.every(x=>!x.trim()))return {...row,status:'ignored',message:'Blank row ignored.'};
-  try{
-   if(record.length!==header.length)throw Error();
-   const value=name=>record[header.indexOf(name)]||'';
-   row.sourceId=value('SourceOrgUnitId')?id(value('SourceOrgUnitId')):undefined;
-   row.targetId=value('ReplicaOrgUnitId')?id(value('ReplicaOrgUnitId')):undefined;
-   row.sourceCode=value('SourceOrgUnitCode');row.targetCode=value('ReplicaOrgUnitCode');
-   if((!row.sourceId&&!row.sourceCode)||(!row.targetId&&!row.targetCode)||(row.sourceId&&row.sourceId===row.targetId)||(row.targetId&&!Number.isSafeInteger(Number(row.targetId))))throw Error();
-  }catch{return {...row,status:'invalid',message:'Provide an ID or code for each source and replica; source and replica must differ.'};}
-  if(row.sourceCode||row.targetCode||!row.sourceId||!row.targetId)return row; // Resolve aliases before checking duplicate/conflicting mappings.
-  const previous=targets.get(row.targetId);
-  if(previous){if(previous.sourceId===row.sourceId)return {...row,status:'duplicate',message:`Duplicate of row ${previous.row}; deployed once.`};previous.status='invalid';previous.message='Replica is assigned to different sources.';return {...row,status:'invalid',message:previous.message};}
-  targets.set(row.targetId,row);return row;
+  row.sourceCode=record[header.indexOf('SourceOrgUnitCode')]||'';row.targetCode=record[header.indexOf('ReplicaOrgUnitCode')]||'';
+  if(record.length!==header.length||!row.sourceCode||!row.targetCode||row.sourceCode===row.targetCode)return {...row,status:'invalid',message:'Provide the code of the source and of the replica. They must differ.'};
+  return row;
  });
- const sources=new Set(rows.map(r=>r.sourceId).filter(Boolean));
- for(const row of rows)if(sources.has(row.targetId)){row.status='invalid';row.message='A source in this file cannot also be a deployment target.';}
  if(!rows.some(r=>r.status!=='ignored'))throw invalid('CSV contains no mappings.');
  return rows;
 }
 const CANCELLED='Cancellation completed. Saved deployment and activation outcomes are retained; unstarted replicas were not attempted. Accepted Brightspace copies may continue asynchronously.';
-function createDeploymentJobs({client,enabled,resolveCode,orgResolver,now=Date.now}){
+function createDeploymentJobs({client,enabled,courseCodes,now=Date.now}){
  return {
   timers:['deploymentStep2','deploymentStep3'],
   summarize(job){job.deploymentSummary=countReplicas(job.tasks);},
@@ -54,45 +40,14 @@ function createDeploymentJobs({client,enabled,resolveCode,orgResolver,now=Date.n
    if(job.cancelRequestedAt){job.status='cancelled';job.message=CANCELLED;}
   },
   cancelled(job){job.message=CANCELLED;},
-  async plan(job,{save}){
-   const startedAt=now();job.deploymentStep2ElapsedMs=Number(job.deploymentStep2ElapsedMs)||0;job.deploymentStep2StartedAt=startedAt;job.deploymentStep2ProgressAt=startedAt;
-   job.deploymentStep2SampleAt=startedAt;job.deploymentStep2SampleProcessed=job.rows.filter(row=>row.status!=='pending').length;job.deploymentStep2SampleCount=0;job.deploymentStep2RatePerMs=0;
-   const codes=new Map(),resolved=new Map();
-   let processed=job.rows.filter(row=>row.status!=='pending').length;
-   job.progress={phase:'Validating source-to-replica mappings',processed,total:job.rows.length};
-   await save(job);
-   const session=orgResolver?await orgResolver.prepare(job.rows.filter(r=>r.status==='pending').flatMap(r=>[r.sourceCode,r.targetCode])):null;
-   const cached=(map,key,load)=>{if(!map.has(key))map.set(key,Promise.resolve().then(load));return map.get(key);};
-   await pool(job.rows,8,async row=>{
-    if(row.status!=='pending')return;
-    try{
-     for(const [idField,codeField] of [['sourceId','sourceCode'],['targetId','targetCode']])if(row[codeField]){
-      if(!resolveCode&&!session)throw Error('Code lookup unavailable');
-      const record=await cached(codes,row[codeField],()=>session?session.resolve(row[codeField]):resolveCode(row[codeField]));
-      const value=typeof record==='object'?id(record.Identifier):record;
-      if(row[idField]&&row[idField]!==value)throw Error('ID/code mismatch');row[idField]=value;
-      if(typeof record==='object'){const prefix=idField==='sourceId'?'source':'target';row[prefix+'Code']=record.Code||row[codeField];row[prefix+'Name']=record.Name||'';}
-     }
-     if(row.sourceId===row.targetId)throw Error('Source and replica must differ');
-     const source={orgUnitId:row.sourceId,name:row.sourceName||'',code:row.sourceCode||''};
-     const target={orgUnitId:row.targetId,name:row.targetName||'',code:row.targetCode||''};
-     row.sourceName=source.name;row.targetName=target.name;row.status='valid';if(source.warning)row.message=source.warning;
-     resolved.set(row,{source,target});
-    }catch(error){if(error.persistenceFailure)throw error;row.status='invalid';row.message=error.code==='REPLICATION_VALIDATION'?error.message:'Source or replica lookup failed. Check IDs and codes match, codes are unique, and API access is permitted.';}
-    job.progress={phase:'Validating source-to-replica mappings',processed:++processed,total:job.rows.length};
-    if(processed%25===0){
-     const sampledAt=now(),priorAt=Number(job.deploymentStep2SampleAt),priorProcessed=Number(job.deploymentStep2SampleProcessed)||0;
-     if(Number.isFinite(priorAt)&&sampledAt>priorAt&&processed>priorProcessed){const observed=(processed-priorProcessed)/(sampledAt-priorAt);job.deploymentStep2RatePerMs=job.deploymentStep2RatePerMs>0?job.deploymentStep2RatePerMs*.7+observed*.3:observed;job.deploymentStep2SampleCount=(Number(job.deploymentStep2SampleCount)||0)+1;}
-     job.deploymentStep2SampleAt=sampledAt;job.deploymentStep2SampleProcessed=processed;job.deploymentStep2ProgressAt=sampledAt;await save(job);
-    }
-   });
-   if(orgResolver?.lookupByIds){
-    const records=await orgResolver.lookupByIds(job.rows.flatMap(row=>[row.sourceId,row.targetId]).filter(value=>value&&Number.isSafeInteger(Number(value))));
-    for(const row of job.rows)for(const [side,identifier] of [['source',row.sourceId],['target',row.targetId]]){
-     const record=records.get(identifier);if(!record)continue;
-     row[side+'Code']=row[side+'Code']||record.Code||'';row[side+'Name']=row[side+'Name']||record.Name||'';
-    }
-   }
+  async plan(job,ctx){
+   const startedAt=now(),pending=job.rows.filter(row=>row.status==='pending');
+   job.deploymentStep2ElapsedMs=Number(job.deploymentStep2ElapsedMs)||0;job.deploymentStep2StartedAt=startedAt;
+   const courses=await courseCodes.find(job,'deploymentStep2',pending.flatMap(row=>[row.sourceCode,row.targetCode]),ctx);
+   for(const row of pending)try{
+    for(const side of ['source','target']){const course=courses.one(row[side+'Code']);row[side+'Id']=course.Identifier;row[side+'Name']=course.Name;}
+    row.status='valid';
+   }catch(error){row.status='invalid';row.message=error.message;}
    const targets=new Map(),batches=new Map();
    for(const row of job.rows){
     if(row.status!=='valid')continue;
@@ -103,10 +58,9 @@ function createDeploymentJobs({client,enabled,resolveCode,orgResolver,now=Date.n
      continue;
     }
     targets.set(row.targetId,row);
-    const {source,target}=resolved.get(row);
     let task=batches.get(row.sourceId);
-    if(!task||task.targets.length>=100){task={sourceId:row.sourceId,sourceCode:source.code,sourceName:source.name,targets:[],preview:{status:'ready'}};batches.set(row.sourceId,task);job.tasks.push(task);}
-    task.targets.push({...target});
+    if(!task||task.targets.length>=100){task={sourceId:row.sourceId,sourceCode:row.sourceCode,sourceName:row.sourceName,targets:[],preview:{status:'ready'}};batches.set(row.sourceId,task);job.tasks.push(task);}
+    task.targets.push({orgUnitId:row.targetId,name:row.targetName,code:row.targetCode});
    }
    const resolvedSources=new Set(job.rows.filter(r=>r.status==='valid').map(r=>r.sourceId)),resolvedTargets=new Set(job.rows.filter(r=>r.status==='valid').map(r=>r.targetId));
    for(const row of job.rows)if(row.status==='valid'&&(resolvedSources.has(row.targetId)||resolvedTargets.has(row.sourceId))){row.status='invalid';row.message='A source in this file cannot also be a deployment target.';}
@@ -114,7 +68,7 @@ function createDeploymentJobs({client,enabled,resolveCode,orgResolver,now=Date.n
    for(const task of job.tasks)task.targets=task.targets.filter(t=>eligible.has(`${task.sourceId}:${t.orgUnitId}`));
    job.tasks=job.tasks.filter(t=>t.targets.length);
    job.status=!job.tasks.length?'failed':'ready';job.expiresAt=now()+30*60*1000;
-   job.deploymentStep2ProgressAt=now();job.deploymentStep2ElapsedMs=(Number(job.deploymentStep2ElapsedMs)||0)+Math.max(0,now()-startedAt);job.deploymentStep2StartedAt=null;await save(job);
+   job.deploymentStep2ProgressAt=now();job.deploymentStep2ElapsedMs=(Number(job.deploymentStep2ElapsedMs)||0)+Math.max(0,now()-startedAt);job.deploymentStep2StartedAt=null;
   },
   async activate(job,{save,renew}){
    if(!enabled()){job.status='activationWithErrors';job.message='Required deployment/course update scopes are unavailable.';return;}
@@ -200,4 +154,4 @@ function createDeploymentJobs({client,enabled,resolveCode,orgResolver,now=Date.n
   }
  };
 }
-module.exports={createDeploymentJobs,parseDeploymentCsv};
+module.exports={HEADERS,createDeploymentJobs,parseDeploymentCsv};

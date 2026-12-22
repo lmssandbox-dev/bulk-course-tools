@@ -151,7 +151,7 @@ function createJobEngine({ store, tools, now = Date.now, onWork = () => {} }) {
       const fields = toolOf(name).create(input), time = now();
       const job = {
         id: randomUUID(), owner, tool: name, status: 'validating', createdAt: time, updatedAt: time, totals: { total: 0 },
-        ...(createdBy ? { createdBy } : {}), ...(fileName ? { fileName } : {}), ...fields, courses: [], tasks: [], templates: [],
+        ...(createdBy ? { createdBy } : {}), ...(fileName ? { fileName } : {}), ...fields, courses: [], tasks: [],
       };
       await store.insert(job);
       onWork();

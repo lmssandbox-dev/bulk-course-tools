@@ -34,7 +34,6 @@ function createApi(config, { database, http, oauth = createOauth(config) }) {
     baseUrl, leRoot, lpRoot, oauth, lpVersion: config.lpVersion,
     configured: oauth.configured,
     http: limitedHttp,
-    downloadHttp: http, // signed dataset downloads leave the Brightspace site, without the token
     client: createBrightspaceClient({ get: createBrightspaceGet({ http: limitedHttp, oauth, baseUrl, retries: 2 }), leRoot }),
     can: scope => oauth.configured && hasScope(config.scope, scope),
     health: createApiHealthService({

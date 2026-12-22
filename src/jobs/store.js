@@ -10,7 +10,7 @@
 const { createHash } = require('node:crypto');
 const { toJson } = require('../database');
 
-const LISTS = ['rows', 'courses', 'tasks', 'templates'];
+const LISTS = ['rows', 'courses', 'tasks'];
 const COLUMNS = { // job property -> column
   status: 'status', operation: 'operation', worker: 'worker',
   createdAt: 'created_at', updatedAt: 'updated_at', expiresAt: 'expires_at', confirmedAt: 'confirmed_at', cancelRequestedAt: 'cancel_requested_at',

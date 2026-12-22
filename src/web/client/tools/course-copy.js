@@ -38,7 +38,7 @@ export default {
   id: 'course-copy', icon: 'tier3:copy', name: 'Copy course content', description: 'Copy all or selected components into existing courses.',
   intro: 'Copy components from one course into others that already exist. Existing content stays, so repeated copies can create duplicates.',
   steps: ['Upload file', 'Check rows', 'Copy content'], fileLabel: 'Course pairs, CSV file', checkButton: 'Check rows',
-  columns: [['OriginOrgUnitId or OriginOrgUnitCode', 'The course to copy from'], ['DestinationOrgUnitId or DestinationOrgUnitCode', 'The course to copy into']],
+  columns: [['OriginOrgUnitCode', 'The code of the course to copy from'], ['DestinationOrgUnitCode', 'The code of the course to copy into']],
   help: ['Each course can receive content from one other course in a file.', 'Brightspace copies in the background. This tool starts the copies and then asks Brightspace how they ended.', 'If Brightspace gives no clear answer, the row is marked and the copy is not sent again.'],
   settings: () => html`<bct-copy-settings></bct-copy-settings>`,
   confirmation: 'confirmCopy',

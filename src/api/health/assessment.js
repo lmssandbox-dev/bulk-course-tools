@@ -31,7 +31,6 @@ function contractStatus(endpoint) {
   return ['verified', 'not_verified', 'not_applicable'].includes(status) ? status : 'not_verified';
 }
 function endpointVersionHealth({ endpoint, configured, checks, componentAssessment, minimums = {}, lifecycle }) {
-  if (endpoint.component === 'external') return { status: 'not_applicable', finding: 'External dataset download URL; no Valence API version applies.' };
 
   const component = endpoint.component;
   const version = configured?.[component]?.version;

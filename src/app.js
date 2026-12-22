@@ -5,7 +5,7 @@
 //   database ── lti            who is asking
 //      │
 //      ├────── api            calls to Brightspace
-//      │        └── org-library
+//      │        └── course-codes   finds courses by their code
 //      ├────── jobs           stores and runs the work of every tool
 //      │        └── tools     course-creator, course-copy, course-deployer, activity-dates
 //      └────── reports        built from the saved jobs
@@ -17,7 +17,7 @@ const express = require('express');
 const { createDatabase } = require('./database');
 const { createLti } = require('./lti');
 const { createApi } = require('./api');
-const { createOrgLibrary } = require('./org-library');
+const { createCourseCodes } = require('./course-codes');
 const { createJobStore } = require('./jobs/store');
 const { createJobEngine } = require('./jobs/engine');
 const { createJobRoutes } = require('./jobs/routes');
@@ -25,7 +25,7 @@ const { createTools } = require('./tools');
 const { createTicker } = require('./shared/ticker');
 const { logFailure } = require('./shared/log');
 
-const SCHEMAS = ['lti', 'api', 'org-library', 'jobs', 'tools/course-deployer'].map(folder => path.join(__dirname, folder, 'schema.sql'));
+const SCHEMAS = ['lti', 'api', 'jobs', 'tools/course-deployer'].map(folder => path.join(__dirname, folder, 'schema.sql'));
 const MINUTE = 60 * 1000;
 
 // "http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor" -> "instructor"
@@ -45,16 +45,15 @@ async function createApp(config, { http = axios } = {}) {
 
   const lti = createLti(config.lti, database);
   const api = createApi(config.api, { database, http });
-  const orgLibrary = createOrgLibrary(config.orgLibrary, { api, database, clientId: config.api.clientId, onSyncRequested: () => tickers.library.wake() });
+  const courseCodes = createCourseCodes({ api: api.client, lpRoot: api.lpRoot });
 
   const jobStore = createJobStore({ database, namespace: createHash('sha256').update(config.lti.platform.url).digest('hex') });
-  const tools = createTools({ api, orgLibrary, database, jobStore, onCopyCheck: () => tickers.copyCheck.wake() });
+  const tools = createTools({ api, courseCodes, database, jobStore, onCopyCheck: () => tickers.copyCheck.wake() });
   const engine = createJobEngine({ store: jobStore, tools: Object.fromEntries(Object.values(tools).map(tool => [tool.id, tool.jobs])), onWork: () => tickers.jobs.wake() });
 
   const tickers = {
     jobs: createTicker({ name: 'jobs', run: async () => { const worked = await engine.tick(); if (!worked) return false; tickers.copyCheck.wake(); return true; }, activeMs: 2000, idleMs: 30 * MINUTE }),
     copyCheck: createTicker({ name: 'copy_check', run: () => tools['course-deployer'].copyMonitor.tick(), activeMs: 2000, idleMs: 30 * MINUTE, settleMs: 0 }),
-    library: createTicker({ name: 'org_library', run: async () => { await orgLibrary.sync.tick(); return false; }, activeMs: MINUTE, idleMs: 60 * MINUTE, settleMs: 0 }),
     apiHealth: createTicker({ name: 'api_health', run: async () => { await api.health.tick(); return false; }, activeMs: MINUTE, idleMs: 60 * MINUTE, settleMs: 0 }),
   };
 
@@ -71,7 +70,6 @@ async function createApp(config, { http = axios } = {}) {
   routes.use(lti.requireLaunch, requireRole(config.allowedRoles));
   routes.get('/context', (req, res) => res.json({ user: { name: req.lti.user.name }, locale: req.lti.launch.locale, returnUrl: req.lti.launch.returnUrl, apiConfigured: api.configured }));
   routes.use(createJobRoutes({ engine, store: jobStore, tools }));
-  routes.use('/org-library', orgLibrary.routes);
   routes.get('/api-health', async (_req, res) => res.json(await api.health.getLatest()));
   routes.post('/api-health/check', async (_req, res) => {
     const result = await api.health.checkNow();
@@ -88,7 +86,7 @@ async function createApp(config, { http = axios } = {}) {
   app.use('/app/api', routes);
 
   return {
-    app, database, api, orgLibrary, jobStore, tools, engine, tickers,
+    app, database, api, jobStore, tools, engine, tickers,
     async start() {
       await lti.start();
       if (!config.allowedRoles.length) console.warn('[app] D2L_API_ALLOWED_ROLES is empty: everyone who can launch the tool can use it.');

@@ -1,23 +1,23 @@
 'use strict';
 
+const { HEADERS, isSending } = require('./jobs');
+
 // One line per CSV row, for the pages. See src/jobs/results.js for the groups.
 module.exports = {
-  headers: ['SourceCourseName', 'SourceCourseCode', 'TemplateId', 'TemplateCode', 'DepartmentIds', 'DepartmentCodes'],
+  headers: HEADERS,
   view(job, { finished }) {
-    const tasks = new Map(job.tasks.map(task => [task.row, task])), templates = new Map(job.templates.map(entry => [entry.templateId, entry]));
+    const tasks = new Map(job.tasks.map(task => [task.row, task]));
     return job.rows.map(row => {
-      const task = tasks.get(row.row), result = task?.result, template = templates.get(task?.TemplateId);
+      const result = tasks.get(row.row)?.result;
       const line = {
-        row: row.row, name: row.sourceCourseNameInput, code: row.sourceCourseCodeInput, template: row.resolvedTemplateCode || row.templateCodeInput || row.templateIdInputRaw,
+        row: row.row, course: { code: row.code, name: row.name }, template: { code: row.templateCode, name: row.templateName },
         status: row.status, detail: row.message ?? '', id: result?.CreatedOrgUnitId ?? null, group: row.status === 'eligible' ? 'ready' : 'out', retry: row.status === 'invalid',
-        input: [row.sourceCourseNameInput, row.sourceCourseCodeInput, row.templateIdInputRaw, row.templateCodeInput, row.departmentIdsInput, row.departmentCodesInput],
+        input: [row.name, row.code, row.templateCode],
       };
       if (!job.confirmedAt || row.status !== 'eligible') return line;
-      const sending = result?.status === 'uncertain' && result.submissionIntent && result.submissionAttempted === undefined && !finished;
-      if (!result || sending) return finished ? { ...line, group: 'attention', status: 'notAttempted', retry: true } : { ...line, group: 'waiting', status: 'waiting' };
-      Object.assign(line, { status: result.status, detail: result.status === 'created' ? '' : result.message ?? '', group: result.status === 'created' ? 'done' : 'attention', retry: ['failed', 'notAttempted'].includes(result.status) });
-      if (result.status === 'created' && ['Failed', 'Uncertain'].includes(template?.status)) Object.assign(line, { group: 'attention', status: 'templateProblem', detail: template.message ?? '' });
-      return line;
+      if (!result || (isSending(result) && !finished)) return finished ? { ...line, group: 'attention', status: 'notAttempted', retry: true } : { ...line, group: 'waiting', status: 'waiting' };
+      const created = result.status === 'created';
+      return { ...line, status: result.status, detail: created ? '' : result.message ?? '', group: created ? 'done' : 'attention', retry: ['failed', 'notAttempted'].includes(result.status) };
     });
   },
 };
