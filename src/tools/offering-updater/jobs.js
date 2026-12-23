@@ -11,11 +11,11 @@
 const { pool } = require('../../shared/pool');
 const { DEFAULT_ZONE, validateZone } = require('../../shared/time-zone');
 const { NOT_A_SEMESTER, typeOf } = require('../offering-creator/jobs');
+const { runCheck } = require('../copy-check');
 const { HEADERS, parseUpdateCsv, readRow } = require('./csv');
 
 const WORKERS = 8, CONFIRM_WITHIN_MS = 30 * 60 * 1000, PROGRESS_MS = 1000;
 const MAX_PROBLEMS = 5;                    // in a row, before the job starts nothing new
-const COPY_QUIET_MS = 10 * 60 * 1000;      // no copy has ended for this long: stop waiting
 const COPYING = ['PENDING', 'PROCESSING'];
 const COMPONENT = { homepage: 'Homepages', navbar: 'Navbars' };
 const KIND = { status: 'status', name: 'name', startDate: 'dates', endDate: 'dates', semester: 'semester', homepage: 'look', navbar: 'look' };
@@ -34,24 +34,21 @@ function outcome(parts) {
 
 // Counts shown while a job runs, so a page never has to load every row.
 function summarize(job) {
-  const s = { total: job.tasks.length, updated: 0, partly: 0, failed: 0, uncertain: 0, notAttempted: 0, inactive: 0, active: 0, status: 0, name: 0, dates: 0, semester: 0, look: 0 };
-  const copies = { total: 0, done: 0, bad: 0 }, origins = new Map();
+  const s = { total: job.tasks.length, updated: 0, partly: 0, failed: 0, uncertain: 0, notAttempted: 0, copying: 0, inactive: 0, active: 0, status: 0, name: 0, dates: 0, semester: 0, look: 0 };
+  const origins = new Map();
   for (const task of job.tasks) {
     if (task.result?.status in s) s[task.result.status]++;
+    else if (task.parts.some(isCopying)) s.copying++;
     for (const kind of new Set(task.changes.map(change => KIND[change.key]))) s[kind]++;
     const state = task.changes.find(change => change.key === 'status');
     if (state) s[state.to ? 'active' : 'inactive']++;
     for (const { key, to } of task.changes) if (KIND[key] === 'look') origins.set(to.code, to.name);
-    const parts = task.parts.filter(part => part.kind === 'copy');
-    if (!parts.length) continue;
-    copies.total++;
-    if (parts.every(part => !isOpen(part))) copies[parts.every(part => part.result.status === 'updated') ? 'done' : 'bad']++;
   }
-  job.updateSummary = { ...s, copies, originCount: origins.size, origins: [...origins].slice(0, 3).map(([code, name]) => ({ code, name })) };
+  job.updateSummary = { ...s, originCount: origins.size, origins: [...origins].slice(0, 3).map(([code, name]) => ({ code, name })) };
 }
 
 // can: { semesters(), copies() }: what the app is allowed to do besides updating courses.
-function createUpdateJobs({ client, copyClient, courseCodes, can, now = Date.now, delay = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+function createUpdateJobs({ client, copyClient, courseCodes, can, now = Date.now }) {
   // The one org unit with this code. A problem in the lookup is thrown.
   function only(units, code, what) {
     const found = units.all(code);
@@ -122,7 +119,7 @@ function createUpdateJobs({ client, copyClient, courseCodes, can, now = Date.now
   }
 
   return {
-    timers: ['step2', 'step3'], summarize,
+    timers: ['step2', 'step3', 'copyCheck'], summarize,
     create: ({ csv, timeZone = DEFAULT_ZONE }) => ({ timeZone: validateZone(timeZone), rows: parseUpdateCsv(csv) }),
 
     // A preview starts over from the saved rows. A confirmed job continues: a course update and a
@@ -197,9 +194,9 @@ function createUpdateJobs({ client, copyClient, courseCodes, can, now = Date.now
     },
 
     async execute(job, { save, renew, isCancelled }) {
-      const startedAt = now();
+      const startedAt = now(), checking = job.operation === 'check';
       let stop = false, problems = 0;
-      job.step3ElapsedMs = Number(job.step3ElapsedMs) || 0; job.step3StartedAt = job.step3ProgressAt = startedAt;
+      if (!checking) { job.step3ElapsedMs = Number(job.step3ElapsedMs) || 0; job.step3StartedAt = job.step3ProgressAt = startedAt; }
 
       const record = (index, part, result) => {
         const task = job.tasks[index], status = (part.result = result, outcome(task.parts));
@@ -224,7 +221,7 @@ function createUpdateJobs({ client, copyClient, courseCodes, can, now = Date.now
         },
       };
 
-      await pool(job.tasks, WORKERS, async (task, index) => {
+      if (!checking) await pool(job.tasks, WORKERS, async (task, index) => {
         for (const part of task.parts) {
           if (part.result && part.result.status !== 'running') continue; // 'running' here was interrupted
           if (stop || problems >= MAX_PROBLEMS || await isCancelled()) { part.result = { status: 'notAttempted', message: 'Not started because processing was stopped.' }; continue; }
@@ -238,36 +235,25 @@ function createUpdateJobs({ client, copyClient, courseCodes, can, now = Date.now
         if (status) task.result = { status };
       });
 
-      // Brightspace copies in the background: ask until every copy has ended.
       const copying = () => job.tasks.flatMap((task, index) => task.parts.filter(isCopying).map(part => ({ index, part })));
       const ended = { COMPLETE: { status: 'updated' }, FAILED: { status: 'failed', message: 'Brightspace could not make this copy.' }, CANCELLED: { status: 'failed', message: 'The copy was cancelled in Brightspace.' },
         COMPLETE_WITH_ERRORS: { status: 'uncertain', message: 'Brightspace finished the copy with errors. Look at the course in Brightspace.' } };
-      let wait = 2000, movedAt = now();
-      for (let open = copying(); open.length; open = copying()) {
-        if (await isCancelled(true) || now() - movedAt >= COPY_QUIET_MS) {
-          for (const { index, part } of open) await record(index, part, { status: 'uncertain', jobToken: part.result.jobToken, message: 'Brightspace accepted this copy but had not finished it when this job ended. See Copy Course History in Brightspace.' });
-          break;
-        }
-        await delay(wait);
-        wait = Math.min(15000, wait * 1.5);
-        await renew();
-        await pool(open, WORKERS, async ({ index, part }) => {
-          let status;
-          try { status = await copyClient.check(job.tasks[index].orgUnitId, part.result.jobToken); } catch (error) { if (error.persistenceFailure) throw error; return; } // asked again in the next round
-          if (!ended[status]) return;
-          movedAt = now();
-          await record(index, part, { ...ended[status], jobToken: part.result.jobToken });
-        });
-        job.step3ProgressAt = now();
-        await save(job, { tasks: [] }); // the page sees that the job is alive
-      }
+      const ask = async ({ index, part }) => {
+        let status;
+        part.result.askedAt = now();
+        try { status = await copyClient.check(job.tasks[index].orgUnitId, part.result.jobToken); } catch (error) { if (error.persistenceFailure) throw error; return; } // asked again later
+        if (ended[status]) await record(index, part, { ...ended[status], jobToken: part.result.jobToken });
+      };
+      // Brightspace copies in the background, so the job ends with 'copiesInProcess' (see ../copy-check.js).
+      if (checking) await runCheck(job, copying(), { askedAt: ({ part }) => part.result.askedAt, pool, workers: WORKERS, now, renew, ask: async (item, counted) => { await ask(item); counted(); await save(job, { tasks: [item.index] }); } });
 
-      if (await isCancelled(true)) {
-        job.status = 'cancelled'; job.message = 'Cancelled. Offerings that were already updated keep their new values.';
-      } else job.status = job.tasks.every(task => task.result.status === 'updated') ? 'completed' : 'completedWithErrors';
+      const cancelled = await isCancelled(true);
+      if (cancelled) { job.cancelRequestedAt ??= now(); job.message = 'Cancelled. Offerings that were already updated keep their new values.'; }
+      job.status = copying().length ? 'copiesInProcess' : cancelled ? 'cancelled' : job.tasks.every(task => task.result?.status === 'updated') ? 'completed' : 'completedWithErrors';
+      if (checking) return;
       job.step3ElapsedMs += Math.max(0, now() - startedAt); job.step3StartedAt = null; job.step3ProgressAt = now();
     },
   };
 }
 
-module.exports = { HEADERS, KIND, createUpdateJobs };
+module.exports = { HEADERS, KIND, isCopying, createUpdateJobs };

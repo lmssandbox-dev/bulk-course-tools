@@ -222,11 +222,17 @@ test('Bulk Course Tools', async t => {
     assert.deepEqual((await read(`${path}/results`)).counts, { ready: 2, warnings: 1, out: 1 });
     assert.equal(reoffered.length, 0);
     assert.equal((await send(`${path}/confirm`, { confirmReoffer: true })).status, 202);
+    const copying = await wait(path, ['copiesInProcess']);
+    assert.deepEqual([copying.progress.counts.inProgress, copying.progress.processed], [2, 2]);
+    assert.deepEqual((await read(`${path}/results`)).counts, { progress: 2, out: 1 });
+    assert.equal((await send(`${path}/check-copies`)).status, 202);
     const done = await wait(path, ['completed', 'completedWithErrors']);
     assert.equal(done.status, 'completed', JSON.stringify(await read(`${path}/results`)));
     assert.deepEqual([done.progress.counts.created, done.progress.total, done.progress.percent], [2, 2, 100]);
     assert.deepEqual(reoffered.map(x => [x.source, x.Code, x.Semesters, x.StartDate, x.IsActive]).sort(), [['100', 'RE-A', [301], '2027-02-01T11:00:00.000Z', true], ['100', 'RE-B', null, null, false]]);
     assert.deepEqual((await read(`${path}/results`)).counts, { done: 2, out: 1 });
+    assert.equal(reoffered.length, 2);
+    assert.equal((await send(`${path}/check-copies`)).status, 409); // nothing is left to ask about
     assert.match((await report(path))[1], /"RE-A","Class A","10","T1","Unit 10","2027-1",.*"created","COMPLETE"/);
   });
 
@@ -247,9 +253,12 @@ test('Bulk Course Tools', async t => {
     assert.equal(done.status, 'activated', JSON.stringify(done));
     assert.equal(done.deploymentSummary.submitted, 2);
     assert.deepEqual([active[201], active[202]], [true, true]);
+    assert.deepEqual((await read(`${path}/results`)).counts, { progress: 2, out: 1 });
     assert.equal((await send(`${path}/check-copies`)).status, 202);
     for (let i = 0; i < 100 && (await read(path)).copyCheck?.status !== 'completed'; i++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal((await read(path)).copyCheck.copied, 2);
+    const [listed] = (await read('/jobs?tool=course-deployer')).jobs;
+    assert.deepEqual([listed.copyCheck.copied, listed.copyCheck.problems], [2, 0]);
     const shown = await read(`${path}/results?group=done`);
     assert.deepEqual([shown.counts, shown.items.map(line => line.copy)], [{ done: 2, out: 1 }, ['Copied successfully', 'Copied successfully']]);
     const lines = await report(path);
@@ -276,6 +285,27 @@ test('Bulk Course Tools', async t => {
     assert.equal((await upload('course-copy', `${COPY}R1,R2`, { copyMode: 'selected' })).status, 400);
   });
 
+  await t.test('open copies are asked about while someone looks at them', async () => {
+    const seen = new Set(), later = path => database.query("UPDATE jobs_job SET updated_at = updated_at - interval '2 minutes' WHERE id = $1", [path.split('/').at(-1)]);
+    const until = async (path, done) => { for (let i = 0; i < 200; i++) { const job = await read(path); seen.add(job.status); if (done(job)) return job; await new Promise(resolve => setTimeout(resolve, 50)); } return assert.fail(`${path} stayed open`); };
+    copyStatus = 'PROCESSING';
+    const { path } = await prepare('course-copy', `${COPY}R1,R2`, { copyMode: 'all' });
+    await send(`${path}/confirm`, { confirmCopy: true });
+    await wait(path, ['copiesInProcess']);
+    copyStatus = 'COMPLETE';
+    await read(path); await read('/jobs'); await new Promise(resolve => setTimeout(resolve, 200));
+    assert.equal((await read(path)).status, 'copiesInProcess'); // too early to ask
+    await later(path); await read('/jobs');
+    await until(path, job => job.status === 'copiesConcluded');
+    assert.deepEqual([...seen].filter(status => ['queued', 'running'].includes(status)), []);
+
+    const deploy = await prepare('course-deployer', `${DEPLOY}SRC,R1`);
+    await send(`${deploy.path}/confirm`, { confirmReset: 'yes' });
+    await wait(deploy.path, ['activated']);
+    await later(deploy.path);
+    await until(deploy.path, job => job.copyCheck?.copied === 1);
+  });
+
   await t.test('Activity Dates: current and new dates before the change', async () => {
     const { path, job } = await prepare('activity-dates', `${DATES}R1\n`, { timeZone: 'America/Sao_Paulo', scheduleMode: 'uniform', activityTypes: 'quiz', start: '2027-02-01T08:00', due: '2027-02-10T23:59', end: '2027-02-12T23:59' });
     assert.equal(job.status, 'ready', JSON.stringify(job));
@@ -293,10 +323,10 @@ test('Bulk Course Tools', async t => {
 
   await t.test('jobs of all tools in one list; other people see none of them', async () => {
     const mine = await read('/jobs?limit=2');
-    assert.equal(mine.total, 9);
+    assert.equal(mine.total, 11);
     assert.equal(mine.jobs.length, 2);
     assert.equal((await read('/jobs?tool=course-creator')).total, 3);
-    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 7);
+    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 8);
     const other = await platform.launch(tool, { sub: 'user-2' }), { id } = mine.jobs[0];
     assert.equal((await (await call('/jobs', { as: other.ltik })).json()).total, 0);
     for (const path of ['', '/items/tasks', '/results', '/retry', '/previous', '/report']) assert.equal((await call(`/tools/activity-dates/jobs/${id}${path}`, { as: other.ltik })).status, 404);

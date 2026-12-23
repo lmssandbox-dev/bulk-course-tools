@@ -50,6 +50,7 @@ const COLUMNS = {
   unchanged: () => [row, { ...offering, width: 43 }, { title: 'Values in the file that are already in Brightspace', width: 50, cell: line => (line.same.length ? line.same.map(label).join(', ') : t('The row has no values')) }],
   out: () => [row, offering, { title: 'Reason', width: 38, cell: line => serverText(line.detail) }, { title: 'What to do', width: 28, cell: advice }],
   attention: () => [row, offering, { title: 'Result', width: 17, cell: lineStatus }, { title: 'Changed', width: 17, cell: line => (line.changed.length ? list(line.changed) : t('Nothing')) }, { title: 'Not changed', width: 32, cell: problems }],
+  progress: () => [row, offering, { title: 'Result', width: 14, cell: lineStatus }, { title: 'Changed', width: 16, cell: line => (line.changed.length ? list(line.changed) : t('Nothing')) }, { title: 'Being copied', width: 16, cell: line => list(line.copying) }, { title: 'Not changed', width: 20, cell: problems }],
   done: job => [row, offering, { title: 'Result', width: 16, cell: lineStatus }, { title: 'Changed', width: 50, cell: line => line.changes.map(({ key, to }) => html`<div>${label(key)}: ${['homepage', 'navbar', 'semester'].includes(key) ? (key === 'semester' ? to.map(semester => semester.name || semester.code).join(', ') : t('Copied from {0}', to.name || to.code)) : value(job, key, to, true)}</div>`) }],
   waiting: () => [row, { ...offering, width: 53 }, { title: 'Result', width: 40, cell: lineStatus }],
 };
@@ -97,18 +98,15 @@ export default {
     },
   },
   running: total => count(total, 'Updating {0} course offering', 'Updating {0} course offerings'),
-  runningAfter({ updateSummary: { copies = {} } = {} }) {
-    const done = copies.done + copies.bad;
-    return copies.total ? html`<d2l-progress label=${t('Homepages and navigation bars: {0} of {1} courses copied', number(done), number(copies.total))} value=${done} max=${copies.total}></d2l-progress>` : nothing;
-  },
-  finished: (c, total) => t('{0} of {1} offerings were updated', number(c.done), number(total)),
+  finished: (c, total) => (c.progress ? t('Brightspace is copying into {0} of {1} courses', number(c.progress), number(total)) : t('{0} of {1} offerings were updated', number(c.done), number(total))),
   finishedText({ updateSummary: { partly = 0, failed = 0, uncertain = 0, notAttempted = 0 } = {} }) {
     const parts = [[partly, '{0} partly updated'], [failed, '{0} failed'], [uncertain, '{0} not confirmed'], [notAttempted, '{0} not started']].filter(([total]) => total).map(([total, text]) => t(text, number(total)));
     return parts.length ? `${parts.join(', ')}.` : '';
   },
   progress: (done, total) => t('{0} of {1} offerings', number(done), number(total)),
-  labels: { ready: 'Changes', done: 'Updated', waiting: 'Waiting', warnings: 'Warnings' },
+  labels: { ready: 'Changes', progress: 'Copying in Brightspace', done: 'Updated', waiting: 'Waiting', warnings: 'Warnings' },
   lines: (phase, job, group) => (COLUMNS[group] ?? COLUMNS[phase])(job).map(column => ({ ...column, title: column.titled ? column.titled() : t(column.title) })),
   next: { text: 'Update more offerings', href: '#/offering-updater' },
+  actions: job => (job.updateSummary?.copying ? [{ action: 'check-copies', text: 'Check copies now', icon: 'tier1:refresh' }] : []),
   hasCopies: job => job.updateSummary?.look > 0,
 };

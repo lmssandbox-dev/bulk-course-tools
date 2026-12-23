@@ -14,8 +14,18 @@ const JOB = {
 export const FILTERS = [['attention', 'Needs attention'], ['running', 'Running'], ['waiting', 'Waiting for you'], ['complete', 'Complete'], ['cancelled', 'Cancelled']];
 export const statusesOf = filter => Object.entries(JOB).filter(([, [, , group]]) => group === filter).map(([name]) => name).join(',');
 export const ACTIVE = ['validating', 'planning', 'queued', 'running'];
+const DEPLOYED = ['submitted', 'activated'];
+export const isDeployed = job => job.tool === 'course-deployer' && DEPLOYED.includes(job.status);
+// A deployment ends when Brightspace accepted it. Its copies go on, and are known only after a check.
+function deployed({ progress, copyCheck }) {
+  if (copyCheck?.problems) return JOB.copyNeedsAttention;
+  return copyCheck?.copied >= progress.total ? JOB.copiesConcluded : JOB.copiesInProcess;
+}
+const stateOf = job => (isDeployed(job) ? deployed(job) : JOB[job.status]);
+// Its copies are still open, so the server asks about them now and then.
+export const isCopying = job => stateOf(job) === JOB.copiesInProcess;
 export function jobStatus(job) {
-  const [state, text] = job.expired ? ['none', 'Expired'] : JOB[job.status] ?? ['none', job.status];
+  const [state, text] = job.expired ? ['none', 'Expired'] : stateOf(job) ?? ['none', job.status];
   return status(state, t(text));
 }
 

@@ -13,6 +13,14 @@ module.exports = function createCourseDeployer({ api, courseCodes, database, job
   const enabled = () => ['manageCourses:deploy:manage', 'orgunits:course:update'].every(api.can);
   const client = createSourceDeploymentClient({ api: api.client, http: api.http, oauth: api.oauth, baseUrl: api.baseUrl, lpVersion: api.lpVersion });
   const copyChecks = createCopyCheckStore({ database, namespace: jobStore.namespace });
+  const checkCopies = {
+    needsItems: true, enabled: () => api.configured,
+    async run({ job, auto = false }) {
+      const requested = await copyChecks.request(await copyChecks.attach(job), { auto });
+      if (requested) onCopyCheck();
+      return requested;
+    },
+  };
   return {
     id: 'course-deployer', view: require('./view'), csvHeaders: HEADERS, confirmation: 'confirmReset', enabled,
     jobs: createDeploymentJobs({ client, enabled, courseCodes }),
@@ -24,15 +32,12 @@ module.exports = function createCourseDeployer({ api, courseCodes, database, job
     copyMonitor: createCopyMonitor({ store: copyChecks, loadJob: jobStore.get, api: api.client, leRoot: api.leRoot }),
     beforeReport: job => copyChecks.attach(job),
     extraStatus: async job => ({ copyCheck: await copyChecks.summary(job.id) }),
+    autoCheck: {
+      ...checkCopies, states: ['submitted', 'activated'],
+      lastAt: async job => { const at = (await copyChecks.summary(job.id))?.lastCheckedAt; return at && Date.parse(at); },
+    },
     actions: {
-      'check-copies': {
-        needsItems: true, enabled: () => api.configured,
-        async run({ job }) {
-          const requested = await copyChecks.request(await copyChecks.attach(job));
-          if (requested) onCopyCheck();
-          return requested;
-        },
-      },
+      'check-copies': checkCopies,
       // Tries again to activate replicas whose deployment Brightspace accepted. Deploys nothing.
       activate: {
         needsItems: true, enabled,

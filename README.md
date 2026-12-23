@@ -16,6 +16,9 @@ PostgreSQL database on Neon.
 Courses and templates are always given by org code, never by Brightspace id. A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
 confirmation, work in the background, report as CSV.
 
+**Copies.** While a job with open copies, or a list that has it, is open in a browser, the app also asks about
+them by itself: after a minute, then less often, for a day, and about 200 copies at a time (`src/jobs/auto-check.js`).
+
 **Status:** the server and the screens are complete. They are tested with a stand-in for Brightspace,
 not yet with a real one.
 
@@ -90,7 +93,7 @@ the old and new values; an offering that already has them is not touched.
 Each of the three is a separate request, so an offering can be partly updated. The file with the rows to
 correct then has only the parts that were not done, and never a copy without a clear outcome. The old
 values can be downloaded as a file for a new job. A job starts nothing new after five problems in a row,
-and stops waiting for copies when none has ended for ten minutes.
+and ends while Brightspace is still copying; *Check copies now* asks how the copies ended.
 
 ## Course Re-offer
 
@@ -103,10 +106,10 @@ Source Course, so there is no column for the template or the department.
 | Offering code exists | The row is left out, and the existing course is not changed |
 | `SemesterCode`, `StartDate`, `EndDate`, `Active` | As in Offering Creator |
 
-Brightspace makes the offering first and copies the content after that. The job finds the copy in the copy
-logs and asks for its status, so an offering is only called ready when its content is there. When the answer
-to a re-offer is unclear, the job looks for the new code instead of sending the request again. It stops
-waiting when nothing has moved for ten minutes. The dates of activities arrive as they are in the Source
+Brightspace makes the offering first and copies the content after that. The job ends when every
+offering is created. *Check copies now* then finds each copy in the copy logs and asks for its status, so an
+offering is only called ready when its content is there. When the answer to a re-offer is unclear, the job
+looks for the new code instead of sending the request again. The dates of activities arrive as they are in the Source
 Course. The service user needs the permissions *See Source Courses Tab*, *Can Re-offer Courses* and *Create
 Course Offerings and Templates*. It also needs *Manage Outcomes* (under Learning Outcomes): without it,
 copies on a real site skipped the learning outcomes and ended "with errors".

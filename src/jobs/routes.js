@@ -19,6 +19,7 @@ const express = require('express');
 const { createHash } = require('node:crypto');
 const { upload } = require('./upload');
 const { jobProgress } = require('./progress');
+const { createAutoCheck, settled } = require('./auto-check');
 const { createResults } = require('./results');
 const { LISTS } = require('./store');
 const { buildReport, LANGUAGES } = require('../reports');
@@ -35,10 +36,10 @@ const whole = (value, fallback, max) => (/^\d{1,9}$/.test(String(value ?? '')) ?
 const said = value => value === true || value === 'yes' || value === 'true';
 
 function createJobRoutes({ engine, store, tools, now = Date.now }) {
-  const routes = express.Router(), results = createResults({ store });
+  const routes = express.Router(), results = createResults({ store }), autoCheck = createAutoCheck({ store, engine, tools, now });
 
-  function present(job) {
-    const tool = tools[job.tool], view = Object.fromEntries(Object.entries(job).filter(([key]) => !PRIVATE.has(key) && !/^(step\d|copyStep|copyCheck|deploymentStep)/.test(key)));
+  function present(saved) {
+    const job = settled(saved), tool = tools[job.tool], view = Object.fromEntries(Object.entries(job).filter(([key]) => !PRIVATE.has(key) && !/^(step\d|copyStep|copyCheck|deploymentStep)/.test(key)));
     for (const key of ['createdAt', 'updatedAt', 'confirmedAt', 'expiresAt', 'cancelRequestedAt']) if (view[key]) view[key] = new Date(view[key]).toISOString();
     return { ...view, expired: job.status === 'ready' && job.expiresAt <= now(), progress: jobProgress(job, tool, now()) };
   }
@@ -72,7 +73,8 @@ function createJobRoutes({ engine, store, tools, now = Date.now }) {
       fileName: typeof file === 'string' ? file.replaceAll('\0', '').slice(0, 255) : undefined,
       offset: whole(req.query.offset, 0, 1e6), limit: whole(req.query.limit, 25, 100) || 25,
     });
-    res.json({ total, jobs: jobs.map(present) });
+    res.json({ total, jobs: await Promise.all(jobs.map(async job => ({ ...present(job), ...await tools[job.tool].extraStatus?.(job) }))) });
+    autoCheck(jobs);
   });
 
   routes.post('/tools/:tool/jobs', ...upload, async (req, res) => {
@@ -88,6 +90,7 @@ function createJobRoutes({ engine, store, tools, now = Date.now }) {
 
   routes.get('/tools/:tool/jobs/:id', findJob, async (req, res) => {
     res.json({ ...present(req.job), ...await req.tool.extraStatus?.(req.job) });
+    autoCheck([req.job]);
   });
 
   routes.get('/tools/:tool/jobs/:id/items/:list', findJob, async (req, res) => {
@@ -112,7 +115,7 @@ function createJobRoutes({ engine, store, tools, now = Date.now }) {
   });
 
   routes.get('/tools/:tool/jobs/:id/report', findJob, async (req, res) => {
-    const job = await store.get(req.job.id, req.job.owner);
+    const job = settled(await store.get(req.job.id, req.job.owner));
     await req.tool.beforeReport?.(job);
     const { fileName, csv } = buildReport(job, {
       language: LANGUAGES.includes(req.query.language) ? req.query.language : 'en', only: req.query.only === 'failed' ? 'failed' : undefined,

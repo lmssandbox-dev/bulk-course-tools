@@ -1,6 +1,7 @@
 'use strict';
 const {parse}=require('csv-parse/sync');
 const {pool}=require('../../shared/pool');
+const {copiesToAsk}=require('../../jobs/auto-check');
 const COMPONENTS='AttendanceRegisters Awards Checklists Competencies CompletionTracking Content CourseAppearance CourseFiles Discussions DisplaySettings Dropbox Faq Forms Glossary Grades GradesSettings Groups Homepages IntelligentAgents LearningOutcomes Links LtiLink LtiTP Navbars News QuestionLibrary Quizzes ReleaseConditions Rubrics S3Model Schedule SelfAssessments Surveys ToolNames Widgets'.split(' ');
 const HEADERS=['OriginOrgUnitCode','DestinationOrgUnitCode'];
 const invalid=message=>Object.assign(Error(message),{code:'INVALID_CSV'});
@@ -40,7 +41,10 @@ function createCopyJobs({client,courseCodes,now=Date.now}){
  }
  return {timers:['copyStep2','copyStep3','copyCheck'],summarize,
   create:({csv,copyMode,components})=>({components:selection(copyMode,components),rows:parseCopyCsv(csv)}),
-  interrupt(job){job.status='interrupted';job.message='Processing was interrupted. Accepted copies can still be checked. A copy with an unclear outcome is never sent again.';},
+  interrupt(job){
+   if(job.operation==='check'){finish(job);return;} // a check only reads
+   job.status='interrupted';job.message='Processing was interrupted. Accepted copies can still be checked. A copy with an unclear outcome is never sent again.';
+  },
   async plan(job,ctx){
    const startedAt=now(),destinations=new Map(),pending=job.rows.filter(row=>row.status==='pending');
    job.copyStep2ElapsedMs=Number(job.copyStep2ElapsedMs)||0;job.copyStep2StartedAt=startedAt;
@@ -64,12 +68,12 @@ function createCopyJobs({client,courseCodes,now=Date.now}){
   },
   async execute(job,{save,renew,isCancelled}){
    if(job.operation==='check'){
-    const eligible=job.tasks.filter(task=>task.result?.jobToken&&!terminalCopy.has(task.result.status));
+    const eligible=copiesToAsk(job,job.tasks.filter(task=>task.result?.jobToken&&!terminalCopy.has(task.result.status)),task=>task.result.askedAt),chosen=new Set(eligible);
     const startedAt=now();job.copyCheckElapsedMs=0;job.copyCheckStartedAt=startedAt;job.copyCheckProgressAt=startedAt;
     job.copyCheckProgress={processed:0,total:eligible.length,completed:0,stillProcessing:0,needsReview:0};
     await pool(job.tasks,8,async(task,index)=>{
-     const result=task.result;if(!result?.jobToken||terminalCopy.has(result.status))return;
-     await renew();
+     const result=task.result;if(!chosen.has(task))return;
+     await renew();result.askedAt=now();
      try{result.status=await client.check(task.destinationId,result.jobToken);delete result.message;result.checkedAt=now();}
      catch(error){if(error.persistenceFailure)throw error;result.message='Status check unavailable. Saved results retained; try checking again.';}
      job.copyCheckProgress.processed++;

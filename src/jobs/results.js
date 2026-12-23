@@ -15,6 +15,7 @@
 //
 // Each tool writes its own lines (src/tools/<tool>/view.js).
 
+const { settled } = require('./auto-check');
 const { toCsv } = require('../reports/csv');
 
 const ACTIVE = ['validating', 'planning', 'ready', 'queued', 'running'];
@@ -27,7 +28,7 @@ function createResults({ store }) {
   async function linesOf(job, tool) {
     const extra = await tool.extraStatus?.(job), key = JSON.stringify([job.id, job.status, job.updatedAt, extra ?? null]);
     if (last?.key !== key) {
-      const full = await store.get(job.id, job.owner);
+      const full = settled(await store.get(job.id, job.owner));
       await tool.beforeReport?.(full);
       last = { key, lines: tool.view.view(full, { finished: isFinished(full) }) };
     }

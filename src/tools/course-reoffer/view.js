@@ -9,8 +9,8 @@ function outcome(result, finished) {
   if (!result || (isSending(result) && !finished)) return finished ? { group: 'attention', status: 'notAttempted', content: 'none', detail: '' } : { group: 'waiting', status: 'waiting', content: 'none', detail: '' };
   const { status, message = '', said = '', CreatedOrgUnitId: id = null, copy } = result;
   if (status !== 'created') return { group: 'attention', status, content: status === 'uncertain' ? 'unknown' : 'none', detail: message, said };
-  const copying = isCopying(result), content = copying && finished ? 'UNCONFIRMED' : copy.status;
-  return { group: content === 'COMPLETE' ? 'done' : copying && !finished ? 'progress' : 'attention', status, content, detail: copy.message ?? '', id, said, foundByCode: Boolean(result.foundByCode), problems: copy.problems ?? [], log: copy.log ?? '' };
+  const copying = isCopying(result), content = copy.status;
+  return { group: content === 'COMPLETE' ? 'done' : copying ? 'progress' : 'attention', status, content, detail: copy.message ?? '', id, said, foundByCode: Boolean(result.foundByCode), problems: copy.problems ?? [], log: copy.log ?? '' };
 }
 
 module.exports = {

@@ -62,11 +62,12 @@ const file = rows => toCsv([HEADERS, ...rows.map(row => HEADERS.map(name => row[
 
 function setup({ can = {}, ...options } = {}) {
   const brightspace = site(options);
-  let time = NOW;
-  const jobs = direct(createUpdateJobs({ ...brightspace, courseCodes: codesFor(UNITS).courseCodes, can: { semesters: () => true, copies: () => true, ...can }, now: () => time, delay: async ms => { time += ms; } }));
+  const jobs = direct(createUpdateJobs({ ...brightspace, courseCodes: codesFor(UNITS).courseCodes, can: { semesters: () => true, copies: () => true, ...can }, now: () => NOW }));
   const plan = async (rows, csv = file(rows)) => { const job = { tool: 'offering-updater', status: 'planning', tasks: [], ...jobs.create({ csv }) }; await jobs.plan(job); jobs.summarize(job); return job; };
   const run = async (job, ...context) => { Object.assign(job, { status: 'running', confirmedAt: 1 }); await jobs.execute(job, ...context); jobs.summarize(job); return job; };
-  return { ...brightspace, jobs, plan, run };
+  // The updates, then one question about the copies.
+  const finish = async job => { await run(job); return job.status === 'copiesInProcess' ? run(Object.assign(job, { operation: 'check' })) : job; };
+  return { ...brightspace, jobs, plan, run, finish };
 }
 const lines = (job, finished = true) => view(job, { finished });
 
@@ -125,7 +126,7 @@ test('warnings for students who lose access early, and for dates that have passe
 
 test('an update changes what the file says and keeps every other setting of the course', async () => {
   const s = setup(), old = structuredClone(s.courses[1]);
-  const job = await s.run(await s.plan([{ OfferingCode: 'A', NewName: 'New A', Active: 'No', EndDate: '2027-02-10-23-59', SemesterCode: 'S2', HomepageOriginCode: 'MODEL', NavbarOriginCode: 'MODEL' }]));
+  const job = await s.finish(await s.plan([{ OfferingCode: 'A', NewName: 'New A', Active: 'No', EndDate: '2027-02-10-23-59', SemesterCode: 'S2', HomepageOriginCode: 'MODEL', NavbarOriginCode: 'MODEL' }]));
   assert.equal(job.status, 'completed', JSON.stringify(job.tasks));
   assert.deepEqual(s.courses[1], { ...old, Name: 'New A', IsActive: false, EndDate: '2027-02-11T02:59:00.000Z', Description: { Html: '<p>Keep me</p>', Text: '' } });
   assert.deepEqual([...s.parents[1]], ['10', '50', '61']); // template and department stay
@@ -155,7 +156,7 @@ test('the file with the old values puts them back', async () => {
 
 test('a part that fails leaves the others done, and only that part is offered again', async () => {
   const s = setup({ answer: (method, path) => { if (method === 'POST' && /^orgstructure/.test(path)) throw http4(400); }, copyStatus: id => (id === '2' ? 'FAILED' : 'COMPLETE_WITH_ERRORS') });
-  const job = await s.run(await s.plan([
+  const job = await s.finish(await s.plan([
     { OfferingCode: 'A', Active: 'No', SemesterCode: 'S2' }, { OfferingCode: 'B', Active: 'No', HomepageOriginCode: 'MODEL' }, { OfferingCode: 'C', Active: 'No', NavbarOriginCode: 'MODEL' },
   ]));
   assert.equal(job.status, 'completedWithErrors');
@@ -165,7 +166,6 @@ test('a part that fails leaves the others done, and only that part is offered ag
     ['partly', ['status'], [[['semester'], 'failed']], true], ['partly', ['status'], [[['homepage'], 'failed']], true], ['partly', ['status'], [[['navbar'], 'uncertain']], false], // a second copy could leave a duplicate
   ]);
   assert.deepEqual(shown[0].input, ['A', '', '', '', '', 'S2', '', '']);
-  assert.deepEqual(job.updateSummary.copies, { total: 2, done: 0, bad: 2 });
   const { csv } = buildReport(job, { only: 'failed' }), cells = parse(csv, { bom: true });
   assert.deepEqual(cells.slice(1).map(row => [row[2], row[4], row[5], row[6], row[7]]), [['A', 'Semester', 'S1', 'S2', 'failed'], ['B', 'Homepage', 'Not known', 'Copied from MODEL', 'failed'], ['C', 'Navigation bar', 'Not known', 'Copied from MODEL', 'uncertain']]);
 });
@@ -236,7 +236,7 @@ test('after an interruption a course is read again, and a copy that was being se
   job.tasks[2].parts[0].result = { status: 'PENDING', jobToken: 't' };
   s.jobs.interrupt(job);
   assert.equal(job.status, 'queued');
-  await s.run(job);
+  await s.finish(job);
   assert.deepEqual([s.sent, job.tasks.map(task => task.result.status)], [[], ['updated', 'uncertain', 'updated']]);
 });
 
@@ -244,7 +244,13 @@ test('cancelling starts nothing new, and a copy that never ends does not hold th
   const s = setup(), rows = [{ OfferingCode: 'A', Active: 'No' }, { OfferingCode: 'B', NavbarOriginCode: 'MODEL' }];
   const cancelled = await s.run(await s.plan(rows), undefined, undefined, async () => true);
   assert.deepEqual([cancelled.status, s.sent, lines(cancelled).map(line => [line.status, line.retry])], ['cancelled', [], [['notAttempted', true], ['notAttempted', true]]]);
-  const slow = setup({ copyStatus: () => 'PROCESSING' }), job = await slow.run(await slow.plan(rows));
-  assert.deepEqual(job.tasks.map(task => task.result.status), ['updated', 'uncertain']);
-  assert.match(job.tasks[1].parts[0].result.message, /Copy Course History/);
+  let copy = 'PROCESSING';
+  const slow = setup({ copyStatus: () => copy }), job = await slow.run(await slow.plan(rows));
+  assert.deepEqual([job.status, job.updateSummary.updated, job.updateSummary.copying], ['copiesInProcess', 1, 1]);
+  assert.deepEqual(view(job, { finished: true }).map(line => [line.group, line.status, line.copying]), [['done', 'updated', undefined], ['progress', 'PROCESSING', ['navbar']]]);
+  assert.match(buildReport(job).csv, /"Navigation bar",.*"PROCESSING"/);
+  const sent = slow.sent.length;
+  job.operation = 'check'; copy = 'COMPLETE';
+  await slow.run(job);
+  assert.deepEqual([job.status, slow.sent.length, job.tasks.map(task => task.result.status)], ['completed', sent, ['updated', 'updated']]);
 });
