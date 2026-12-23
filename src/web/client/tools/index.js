@@ -5,6 +5,7 @@ import copy from './course-copy.js';
 import creator from './course-creator.js';
 import deployer from './course-deployer.js';
 import offerings from './offering-creator.js';
+import reoffer from './course-reoffer.js';
 import updater from './offering-updater.js';
 
-export const TOOLS = Object.fromEntries([creator, offerings, updater, dates, copy, deployer].map(tool => [tool.id, tool]));
+export const TOOLS = Object.fromEntries([offerings, creator, updater, dates, copy, deployer, reoffer].map(tool => [tool.id, tool]));

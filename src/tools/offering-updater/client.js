@@ -125,4 +125,4 @@ function createUpdateClient({ api, http, oauth, lpRoot, lpVersion }) {
   };
 }
 
-module.exports = { createUpdateClient };
+module.exports = { createUpdateClient, saidBy };

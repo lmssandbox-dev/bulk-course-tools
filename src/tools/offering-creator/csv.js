@@ -54,4 +54,4 @@ function readRow(row, zone) {
   Object.assign(row, { startsAt, endsAt, isActive });
 }
 
-module.exports = { HEADERS, COLUMNS, parseOfferingCsv, readDate, readRow, checkNewCode };
+module.exports = { HEADERS, COLUMNS, parseOfferingCsv, readDate, readActive, readRow, checkNewCode };

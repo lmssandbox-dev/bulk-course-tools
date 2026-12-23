@@ -48,4 +48,4 @@ function readRow(row, zone) {
   if (row.startsAt && row.endsAt && row.startsAt >= row.endsAt) throw new Error('The end date must be after the start date.');
 }
 
-module.exports = { HEADERS, COLUMNS, parseUpdateCsv, readRow };
+module.exports = { unquoted, HEADERS, COLUMNS, parseUpdateCsv, readRow };

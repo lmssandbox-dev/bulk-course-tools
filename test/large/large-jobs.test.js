@@ -16,6 +16,7 @@ const { createCopyJobs, HEADERS: COPY_HEADERS } = require('../../src/tools/cours
 const { createDeploymentJobs, HEADERS: DEPLOY_HEADERS } = require('../../src/tools/course-deployer/jobs');
 const { createOfferingJobs, HEADERS: OFFERING_HEADERS } = require('../../src/tools/offering-creator/jobs');
 const { createUpdateJobs, HEADERS: UPDATE_HEADERS } = require('../../src/tools/offering-updater/jobs');
+const { createReofferJobs, HEADERS: REOFFER_HEADERS } = require('../../src/tools/course-reoffer/jobs');
 const { codesFor } = require('../helpers/course-codes');
 const { buildReport } = require('../../src/reports');
 
@@ -70,6 +71,18 @@ test('10,000 rows', async t => {
     const { job, lines } = await run(st, 'offering-updater', jobs, { csv: [UPDATE_HEADERS.join(','), ...range(i => `${i + 2},"${LONG}new ${i}",No,2026-02-01-08-00,2027-06-30-23-59,S2|S3,${i % 10 ? '' : 1},`)].join('\n') });
     assert.equal(job.status, 'completed');
     assert.deepEqual([job.updateSummary.updated, job.updateSummary.copies.done, lines], [ROWS, ROWS / 10, ROWS * 5 + ROWS / 10 + 1]);
+  });
+
+  await t.test('Course Re-offer, of 200 source courses', async st => {
+    const { courseCodes } = codesFor(Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`S${i}`, { id: 1000 + i, type: 'Source Course' }]))), codes = new Set();
+    let time = Date.now();
+    const jobs = createReofferJobs({ courseCodes, now: () => time, delay: ms => { time += ms; return new Promise(setImmediate); }, client: {
+      readTemplate: async () => ({ id: '2', code: 'T', name: 'Template' }), findCopy: async () => '5', readCopy: async () => 'COMPLETE',
+      reoffer: async task => { assert.ok(!codes.has(task.Code)); codes.add(task.Code); return { status: 'created', orgUnitId: String(500000 + codes.size), submissionAttempted: true }; },
+    } });
+    const { job, lines } = await run(st, 'course-reoffer', jobs, { csv: [REOFFER_HEADERS.join(','), ...range(i => `S${i % 200},"${LONG}${i}",CODE-${i},,,,`)].join('\n') });
+    assert.equal(job.status, 'completed');
+    assert.deepEqual([job.reofferSummary.ready, lines], [ROWS, ROWS + 1]);
   });
 
   await t.test('Course Copy', async st => {

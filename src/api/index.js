@@ -18,10 +18,12 @@ const MINIMUMS = {
     { minimum: '1.53', endpointId: 'lp-course-status-put', tool: 'Offering Updater' },
     { minimum: '1.53', endpointId: 'lp-source-course-deploy', tool: 'Course Deployer' },
     { minimum: '1.60', endpointId: 'lp-source-course-create', tool: 'Course Creator' },
+    { minimum: '1.60', endpointId: 'lp-source-course-reoffer', tool: 'Course Re-offer' },
   ],
   le: [
     { minimum: '1.90', endpointId: 'le-assignment-list', tool: 'Activity Dates' },
     { minimum: '1.97', endpointId: 'le-ccb-copy-logs', tool: 'Course Deployer copy check' },
+    { minimum: '1.97', endpointId: 'le-ccb-copy-logs', tool: 'Course Re-offer' },
     { minimum: '1.97', endpointId: 'le-course-copy-submit', tool: 'Course Copy' },
     { minimum: '1.97', endpointId: 'le-course-copy-submit', tool: 'Offering Updater homepages and navigation bars' },
   ],

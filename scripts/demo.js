@@ -23,12 +23,13 @@ SUBJECTS.forEach((name, i) => {
   add(100 + i, `${code}-SRC`, `${name}, source course`, 2, 'Source Course');
   for (let n = 1; n <= 12; n++) add(1000 + i * 100 + n, `${code}-S${String(n).padStart(2, '0')}`, `${name}, section ${n}`, 3, 'Course Offering');
 });
-const inactive = new Set(), settings = new Map(), parents = new Map(), quizzes = new Map(), copies = new Map();
+const inactive = new Set(), settings = new Map(), parents = new Map(), quizzes = new Map(), copies = new Map(), filling = new Map(); // filling: a re-offered course -> the copy of its content
 let nextId = 9000;
 const quizzesOf = id => quizzes.get(id) ?? quizzes.set(id, ['Week 1 quiz', 'Week 2 quiz', 'Final exam'].map((Name, i) => ({ ...structuredClone(require('../test/fixtures/quiz-write.json')), QuizId: Number(id) * 10 + i, Name, StartDate: i === 1 ? null : '2026-08-03T11:00:00.000Z', DueDate: '2026-08-10T02:59:00.000Z', EndDate: '2026-08-12T02:59:00.000Z' }))).get(id);
 
 const lp = '/d2l/api/lp/1.60', le = '/d2l/api/le/1.97';
 // Every offering is in its template, a department and, except for the open courses of section 12, a semester.
+parents.set('107', new Set(['21'])); // ECO-SRC is in no template, so it cannot be re-offered
 const parentsOf = id => parents.get(id) ?? parents.set(id, new Set(['10', '20', ...(Number(id) % 100 === 12 ? [] : ['30'])])).get(id);
 const semesterOf = id => { const unit = units.get([...parentsOf(id)].find(parent => units.get(parent)?.Type.Code === 'Período')); return unit ? { Identifier: unit.Identifier, Name: unit.Name, Code: unit.Code } : null; };
 const course = id => ({ ...units.get(id), IsActive: !inactive.has(id), StartDate: '2027-02-01T11:00:00.000Z', EndDate: '2027-07-01T02:59:00.000Z', ...settings.get(id), Semester: semesterOf(id), Description: { Html: '', Text: '' }, CanSelfRegister: false, LocaleId: null, ForceLocale: false, ShowAddressBook: true });
@@ -51,9 +52,19 @@ const routes = {
   [`POST ${lp}/orgstructure/{id}/parents/`]: ({ params: [id], data }) => { parentsOf(id).add(String(data)); return null; },
   [`DELETE ${lp}/orgstructure/{id}/parents/{parent}`]: ({ params: [id, parent] }) => { parentsOf(id).delete(parent); return null; },
   [`POST ${lp}/sourceCourses/{id}/deploy`]: () => ++nextId,
-  [`GET ${le}/ccb/logs`]: ({ query }) => ({ Next: null, Objects: [{ CopyCourseJobId: 5, Message: `All data copied successfully from orgUnitId: ${query.get('sourceOrgUnitId')} to orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
+  // As above, and the copy of a code with ERRORS ends with errors. A copy is listed after 3 seconds.
+  [`POST ${lp}/sourceCourses/{id}/reofferCourse`]: ({ params: [id], data }) => {
+    if (/FAIL/.test(data.Code)) return { httpError: 403, data: { detail: 'Not allowed for this course' } };
+    if (/LOST/.test(data.Code)) return { httpError: 500 };
+    add(++nextId, data.Code, data.Name, 3, 'Course Offering');
+    if (!data.IsActive) inactive.add(String(nextId));
+    parents.set(String(nextId), new Set([...parentsOf(id)].filter(parent => parent !== '30').concat((data.Semesters ?? []).map(String))));
+    filling.set(String(nextId), { copyId: 50000 + nextId, at: Date.now(), end: /ERRORS/.test(data.Code) ? 'COMPLETE_WITH_ERRORS' : 'COMPLETE' });
+    return { OrgUnitId: nextId };
+  },
+  [`GET ${le}/ccb/logs`]: ({ query }) => (filling.has(query.get('destinationOrgUnitId')) ? { Next: null, Objects: Date.now() - filling.get(query.get('destinationOrgUnitId')).at < 3000 ? [] : [{ CopyCourseJobId: filling.get(query.get('destinationOrgUnitId')).copyId, Message: 'Copy started' }] } : { Next: null, Objects: [{ CopyCourseJobId: 5, Message: `All data copied successfully from orgUnitId: ${query.get('sourceOrgUnitId')} to orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
   [`GET ${lp}/organization/info`]: () => ({ Identifier: '1', Name: 'Demo site', TimeZone: 'America/Sao_Paulo' }),
-  [`GET ${le}/import/{id}/copy/{token}`]: ({ params: [, token] }) => ({ Status: !copies.has(token) || Date.now() - copies.get(token) > 15000 ? 'COMPLETE' : 'PROCESSING' }),
+  [`GET ${le}/import/{id}/copy/{token}`]: ({ params: [id, token] }) => ({ Status: filling.has(id) ? (Date.now() - filling.get(id).at > 10000 ? filling.get(id).end : 'PROCESSING') : !copies.has(token) || Date.now() - copies.get(token) > 15000 ? 'COMPLETE' : 'PROCESSING' }),
   [`GET ${le}/{id}/dropbox/folders/`]: () => [],
   [`GET ${le}/{id}/discussions/forums/`]: () => [],
   [`GET ${le}/{id}/quizzes/`]: ({ params: [id] }) => ({ Next: null, Objects: quizzesOf(id) }),
