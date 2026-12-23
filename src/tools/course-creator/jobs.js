@@ -1,6 +1,6 @@
 'use strict';
 
-// Course Creator: one Source Course per row, from the template of that row.
+// Course Creator: one Source Course per row, in the template of that row.
 
 const { parse } = require('csv-parse/sync');
 const { pool } = require('../../shared/pool');
