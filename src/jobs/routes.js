@@ -1,6 +1,6 @@
 'use strict';
 
-// The jobs API the pages use, under /app/api. The same routes serve all four tools:
+// The jobs API the pages use, under /app/api. The same routes serve every tool:
 //
 //   GET  /tools                               the tools, and whether each can be used
 //   GET  /jobs?tool=&status=&file=            one list across the tools

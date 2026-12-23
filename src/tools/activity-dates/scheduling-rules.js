@@ -1,6 +1,6 @@
 'use strict';
 const {validateDates}=require('./writers');
-const {localDateToUtc}=require('./time-zone');
+const {localDateToUtc}=require('../../shared/time-zone');
 
 const ACTIVITY_TYPES=Object.freeze(['assignment','quiz','discussionTopic']);
 const MATCH_METHODS=Object.freeze(['contains','startsWith']);

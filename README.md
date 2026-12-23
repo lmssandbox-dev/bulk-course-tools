@@ -1,11 +1,12 @@
 # Bulk Course Tools
 
-An LTI 1.3 tool for Brightspace with four bulk tools and one report format. It runs on Render with a
+An LTI 1.3 tool for Brightspace with five bulk tools and one report format. It runs on Render with a
 PostgreSQL database on Neon.
 
 | Tool | What it does | Upload columns |
 |---|---|---|
 | Course Creator | Creates Source Courses in existing course templates | `SourceCourseName, SourceCourseCode, TemplateCode` |
+| Offering Creator | Creates empty course offerings, and the course templates they need when those do not exist | `OfferingName, OfferingCode, TemplateCode, TemplateName, DepartmentCode, SemesterCode, StartDate, EndDate, Active` |
 | Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitCode, DestinationOrgUnitCode` |
 | Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitCode, ReplicaOrgUnitCode` |
 | Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitCode` |
@@ -29,6 +30,7 @@ of a module is in its folder, and is applied at every start.
 | `src/tools/course-copy` | Tool 2 | none of its own |
 | `src/tools/course-deployer` | Tool 3 | `tool_deployer_*` |
 | `src/tools/activity-dates` | Tool 4 | none of its own |
+| `src/tools/offering-creator` | Tool 5 | none of its own |
 | `src/reports` | The CSV report of each tool, in English, Spanish and Portuguese | none |
 | `src/jobs` | Jobs of all tools: upload, preview, confirmation, progress, saving | `jobs_*` |
 | `src/course-codes` | Finds a course in Brightspace by its code | none |
@@ -54,6 +56,20 @@ on how fast Brightspace answers.
   which one is meant.
 - Course Creator also looks up the new codes. A Source Course that exists already is skipped. The code of
   an archived course looks free.
+
+## Offering Creator
+
+| In the file | What happens |
+|---|---|
+| Template code exists | The offering is created in that template. Another name or department in the row is only a warning |
+| Template code does not exist | The template is created first, in the department of the row. The row needs `TemplateName` |
+| Offering code exists | The row is left out, and the existing course is not changed |
+| `SemesterCode`, `StartDate`, `EndDate` empty | No semester, no date |
+| `Active` empty | The offering is active |
+
+Dates have one format, `yyyy-mm-dd hh:mm`, in the time zone chosen at the upload. Rows that give one new
+template two names or two departments are left out. When a template cannot be created, its offerings are
+not started. After five refusals for lack of permission or unclear answers, the job starts nothing new.
 
 ## Changing a screen
 
@@ -91,7 +107,7 @@ Node 24 is needed.
     npm run build && npm start
     npm run dev               # the same, and starts again when a server file changes
     npm test                  # starts its own PostgreSQL; no other setup
-    npm run test:large        # 10,000 rows through three tools; takes several minutes
+    npm run test:large        # 10,000 rows through four tools; takes several minutes
 
 ## Put it on Render and Neon
 
@@ -135,10 +151,15 @@ Good to know:
 
 ## Scopes
 
+A tool whose scopes are not in `D2L_SCOPE` stays gray on the home page. To add scopes, first add them to
+the OAuth 2.0 app in Brightspace and then to `D2L_SCOPE`. In the other order Brightspace gives no token,
+and no tool works until both agree.
+
 | Needed for | Scopes |
 |---|---|
 | All tools: finding courses | `organizations:organization:read` |
 | Course Creator | `orgunits:sourcecourses:write` |
+| Offering Creator | `orgunits:course:create` `orgunits:coursetemplate:create` |
 | Course Copy | `core:*:*` |
 | Course Deployer | `manageCourses:deploy:manage` `orgunits:course:read` `orgunits:course:update` `core:*:*` |
 | Activity Dates | `dropbox:folders:read` `dropbox:folders:write` `quizzing:quizzes:read` `quizzing:quizzes:write` `discussions:forums:readonly` `discussions:topics:readonly` `discussions:topics:manage` |

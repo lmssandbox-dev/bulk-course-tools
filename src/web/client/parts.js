@@ -43,6 +43,9 @@ export const table = (columns, items) => html`
 export const pager = ({ page, size, total, change }) => (total > size ? html`
   <d2l-labs-pager-numeric page-number=${page} max-page-number=${Math.ceil(total / size)} @d2l-labs-pager-numeric-page-change=${event => change(event.detail.page)}></d2l-labs-pager-numeric>` : nothing);
 
+const ZONES = ['America/Sao_Paulo', 'UTC', ...Intl.supportedValuesOf('timeZone').filter(zone => !['America/Sao_Paulo', 'UTC'].includes(zone))];
+export const timeZoneSelect = (selected, change) => html`<label class="field"><span class="d2l-input-label">${t('Time zone')}</span><select class="d2l-input-select" @change=${event => change(event.target.value)}>${ZONES.map(zone => html`<option value=${zone} ?selected=${zone === selected}>${zone.replaceAll('_', ' ')}</option>`)}</select></label>`;
+
 // tabs: [{ id, text, content }]
 export const tabs = (label, list, selected, change) => html`
   <d2l-tabs text=${label}>

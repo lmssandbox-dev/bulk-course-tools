@@ -14,6 +14,7 @@ const { createJobEngine } = require('../../src/jobs/engine');
 const { createCreationJobs, HEADERS } = require('../../src/tools/course-creator/jobs');
 const { createCopyJobs, HEADERS: COPY_HEADERS } = require('../../src/tools/course-copy/jobs');
 const { createDeploymentJobs, HEADERS: DEPLOY_HEADERS } = require('../../src/tools/course-deployer/jobs');
+const { createOfferingJobs, HEADERS: OFFERING_HEADERS } = require('../../src/tools/offering-creator/jobs');
 const { codesFor } = require('../helpers/course-codes');
 const { buildReport } = require('../../src/reports');
 
@@ -46,6 +47,15 @@ test('10,000 rows', async t => {
     assert.equal(created.size, ROWS);
     assert.equal(job.creationSummary.created, ROWS);
     assert.equal(lines, ROWS + 1);
+  });
+
+  await t.test('Offering Creator, with 5,000 new templates', async st => {
+    const { courseCodes } = codesFor({ SCI: { id: 1, type: 'Department' }, TPL: { id: 2, type: 'Course Template', name: 'Template' } }), codes = new Set();
+    const create = async task => { assert.ok(!codes.has(task.Code)); codes.add(task.Code); return { status: 'created', orgUnitId: String(500000 + codes.size), submissionAttempted: true }; };
+    const jobs = createOfferingJobs({ courseCodes, client: { parents: async () => [{ id: '1', code: 'SCI', name: 'Science' }], createTemplate: create, createOffering: (task, templateId) => { assert.ok(templateId); return create(task); } } });
+    const { job, lines } = await run(st, 'offering-creator', jobs, { csv: [OFFERING_HEADERS.join(','), ...range(i => `"${LONG}${i}",CODE-${i},${i % 2 ? `NEW-${i}` : 'TPL'},Template,SCI,,2027-02-01 08:00,2027-06-30 23:59,`)].join('\n') });
+    assert.equal(job.status, 'completed');
+    assert.deepEqual([job.offeringSummary.created, job.templateSummary.created, lines], [ROWS, ROWS / 2, ROWS * 1.5 + 1]);
   });
 
   await t.test('Course Copy', async st => {

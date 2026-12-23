@@ -4,7 +4,7 @@
 
 const { parseCourseCsv } = require('./csv');
 const { validateDates } = require('./writers');
-const { DEFAULT_ZONE, validateZone, localDateToUtc } = require('./time-zone');
+const { DEFAULT_ZONE, validateZone, localDateToUtc } = require('../../shared/time-zone');
 const { ACTIVITY_TYPES, validateActivityTypes, validateRules, resolveActivity } = require('./scheduling-rules');
 const { pool } = require('../../shared/pool');
 

@@ -15,7 +15,8 @@
         "Activity Dates",
         "Course Deployer",
         "Course Copy",
-        "Course Creator"
+        "Course Creator",
+        "Offering Creator"
       ],
       "sourceFiles": [
         "src/course-codes/index.js"
@@ -48,7 +49,7 @@
           "code": "route_deprecated",
           "min": "1.46",
           "max": "1.48",
-          "message": "D2L documents this route as deprecated in API versions 1.46\u20131.48.",
+          "message": "D2L documents this route as deprecated in API versions 1.46–1.48.",
           "verifiedAt": "2026-10-11",
           "sources": [
             "https://docs.valence.desire2learn.com/res/orgunit.html"
@@ -104,7 +105,7 @@
           "code": "route_deprecated",
           "min": "1.46",
           "max": "1.48",
-          "message": "D2L documents this route as deprecated in API versions 1.46\u20131.48.",
+          "message": "D2L documents this route as deprecated in API versions 1.46–1.48.",
           "verifiedAt": "2026-10-11",
           "sources": [
             "https://docs.valence.desire2learn.com/res/course.html"
@@ -160,7 +161,7 @@
           "code": "route_deprecated",
           "min": "1.46",
           "max": "1.48",
-          "message": "D2L documents this route as deprecated in API versions 1.46\u20131.48.",
+          "message": "D2L documents this route as deprecated in API versions 1.46–1.48.",
           "verifiedAt": "2026-10-11",
           "sources": [
             "https://docs.valence.desire2learn.com/res/course.html"
@@ -242,6 +243,107 @@
         "summary": "POST route, CreateSourceCourseParams fields, Org Unit ID response, orgunits:sourcecourses:write scope, and route lifecycle reviewed against official D2L docs.",
         "sources": [
           "https://docs.valence.desire2learn.com/res/course.html#source-courses"
+        ]
+      },
+      "versionRisks": []
+    },
+    {
+      "id": "lp-course-offering-create",
+      "component": "lp",
+      "method": "POST",
+      "pattern": "/d2l/api/lp/{LP}/courses/",
+      "features": [
+        "Offering Creator"
+      ],
+      "sourceFiles": [
+        "src/tools/offering-creator/client.js"
+      ],
+      "versionSource": "D2L_LP_VERSION; default 1.60",
+      "documentedMinimum": "1.49",
+      "applicationMinimum": "1.59",
+      "contract": {
+        "request": "CreateCourseOffering with Name, Code, Path, CourseTemplateId, SemesterId, StartDate, EndDate, LocaleId, ForceLocale, ShowAddressBook, Description, CanSelfRegister, IsActive",
+        "response": "CourseOffering; consumed field Identifier"
+      },
+      "versionBehavior": "IsActive is required from LP 1.59, so the tool is gated there. HTTP 404 means that the new course could not be read back, so its outcome is treated as unclear.",
+      "docs": [
+        "https://docs.valence.desire2learn.com/res/course.html"
+      ],
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L reference reviewed 2026-12-23; not yet tried on a tenant.",
+      "contractVerification": {
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "Method, route, CreateCourseOffering fields, code rules (50 characters, forbidden characters), status codes and orgunits:course:create scope reviewed against D2L documentation.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/course.html"
+        ]
+      },
+      "versionRisks": []
+    },
+    {
+      "id": "lp-course-template-create",
+      "component": "lp",
+      "method": "POST",
+      "pattern": "/d2l/api/lp/{LP}/coursetemplates/",
+      "features": [
+        "Offering Creator"
+      ],
+      "sourceFiles": [
+        "src/tools/offering-creator/client.js"
+      ],
+      "versionSource": "D2L_LP_VERSION; default 1.60",
+      "documentedMinimum": "1.49",
+      "applicationMinimum": "1.59",
+      "contract": {
+        "request": "CreateCourseTemplate with Name, Code, Path, ParentOrgUnitIds (the department)",
+        "response": "CourseTemplate; consumed field Identifier"
+      },
+      "versionBehavior": "HTTP 404 means that the new template could not be read back, so its outcome is treated as unclear.",
+      "docs": [
+        "https://docs.valence.desire2learn.com/res/course.html"
+      ],
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L reference reviewed 2026-12-23; not yet tried on a tenant.",
+      "contractVerification": {
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "Method, route, CreateCourseTemplate fields, code rules, status codes and orgunits:coursetemplate:create scope reviewed against D2L documentation.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/course.html"
+        ]
+      },
+      "versionRisks": []
+    },
+    {
+      "id": "lp-orgstructure-parents",
+      "component": "lp",
+      "method": "GET",
+      "pattern": "/d2l/api/lp/{LP}/orgstructure/{orgUnitId}/parents/",
+      "features": [
+        "Offering Creator"
+      ],
+      "sourceFiles": [
+        "src/tools/offering-creator/client.js"
+      ],
+      "versionSource": "D2L_LP_VERSION; default 1.60",
+      "documentedMinimum": "1.49",
+      "applicationMinimum": "1.59",
+      "contract": {
+        "response": "JSON array of OrgUnit; consumed fields Identifier, Code, Name"
+      },
+      "versionBehavior": "Only used to warn when an existing template is in another department than the file says.",
+      "docs": [
+        "https://docs.valence.desire2learn.com/res/orgunit.html"
+      ],
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L reference reviewed 2026-12-23; not yet tried on a tenant.",
+      "contractVerification": {
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "Method, route, OrgUnit array response and organizations:organization:read scope reviewed against D2L documentation.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/orgunit.html"
         ]
       },
       "versionRisks": []

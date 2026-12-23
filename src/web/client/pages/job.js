@@ -5,6 +5,8 @@ import { count, dateTime, duration, language, number, serverText, t } from '../i
 import { alert, confirmDialog, copyHistoryLink, course, header, loading, Page, pager, stat, steps, table, tabs } from '../parts.js';
 import { ACTIVE, checkingText } from '../states.js';
 
+// Lists beside the rows of the file: they are not part of its totals.
+const BESIDE = ['templates', 'warnings'];
 const SIZE = 50, POLL_MS = 2000;
 const TABS = { attention: 'Needs attention', progress: 'In progress', done: 'Done', ready: 'Ready', waiting: 'Waiting', out: 'Left out' };
 
@@ -46,10 +48,10 @@ class Job extends Page {
     let results = await load(wanted ?? 'attention');
     const available = this.#groups(results.counts), group = wanted && (available.includes(wanted) || this.phase === 'run') ? wanted : available[0];
     if (group && group !== (wanted ?? 'attention')) { this.page = 1; results = await load(group); }
-    this.tab = group; this.results = results;
+    this.tab = group; this.results = { ...results, group };
   }
   // The part that needs a person comes first. A preview is read from its problems or from what will happen.
-  #groups(counts) { return (this.phase === 'review' ? (this.job.status === 'ready' ? ['ready', 'out'] : ['out', 'ready']) : ['attention', 'progress', 'done', 'waiting', 'out']).filter(group => counts[group]); }
+  #groups(counts) { return (this.phase === 'review' ? (this.job.status === 'ready' ? ['templates', 'warnings', 'ready', 'out'] : ['out', 'ready', 'templates', 'warnings']) : ['attention', 'progress', 'done', 'waiting', 'templates', 'out']).filter(group => counts[group]); }
   #open(tab, page = 1) { if (tab === this.tab && page === this.page) return; this.tab = tab; this.page = page; this.#lines().catch(error => { this.error = error; }); }
 
   async #send(action, body) {
@@ -62,7 +64,7 @@ class Job extends Page {
   #report() { return this.#download(`report?language=${language}`, `${this.tool.id}-results.csv`); }
 
   #table(lines, group) {
-    const phase = this.phase === 'review' ? (group === 'ready' ? 'ready' : 'out') : group === 'out' ? 'out' : 'done', columns = this.tool.lines(phase, this.job);
+    const phase = this.phase === 'review' ? (group === 'ready' ? 'ready' : 'out') : group === 'out' ? 'out' : 'done', columns = this.tool.lines(phase, this.job, group);
     if (!this.tool.group) return table(columns, lines);
     const groups = Map.groupBy(lines, line => { const { id, code } = this.tool.group.of(line); return id ?? code ?? ''; });
     return html`<d2l-collapsible-panel-group>${[...groups.values()].map((items, index) => {
@@ -71,11 +73,12 @@ class Job extends Page {
         ${text ? html`<d2l-collapsible-panel-summary-item slot="summary" text=${text}></d2l-collapsible-panel-summary-item>` : nothing}${table(columns, items)}</d2l-collapsible-panel>`;
     })}</d2l-collapsible-panel-group>`;
   }
+  // A list that was just chosen is empty until its lines are there: each list has its own columns.
   #tabs() {
-    const { counts, items, total } = this.results, groups = this.#groups(counts);
+    const { counts, items, total, group: loaded } = this.results, groups = this.#groups(counts);
     if (!groups.length) return nothing;
     const label = group => `${t(this.tool.labels[group] ?? TABS[group])} (${number(counts[group])})`;
-    return tabs(t('Rows'), groups.map(group => ({ id: group, text: label(group), content: () => html`${this.#table(items, group)}${pager({ page: this.page, size: SIZE, total, change: page => this.#open(group, page) })}` })), this.tab, tab => this.#open(tab));
+    return tabs(t('Rows'), groups.map(group => ({ id: group, text: label(group), content: () => (group !== loaded ? nothing : html`${this.phase === 'review' && this.tool.notes?.[group] ? html`<p class="d2l-body-compact quiet">${t(this.tool.notes[group])}</p>` : nothing}${this.#table(items, group)}${pager({ page: this.page, size: SIZE, total, change: page => this.#open(group, page) })}`) })), this.tab, tab => this.#open(tab));
   }
 
   #checking() {
@@ -86,12 +89,13 @@ class Job extends Page {
         ${phase === 'activities' ? nothing : html`<p class="d2l-body-small">${t('Each course code is looked up in Brightspace, so a large file takes some minutes.')}</p>`}</section>`;
   }
   #review(c) {
-    const { tool, job } = this, open = job.status === 'ready' && !job.expired, nothingToDo = open && c.ready - (tool.allOrNothing ? c.same : 0) <= 0, dialog = tool.review.dialog(c);
+    const { tool, job } = this, open = job.status === 'ready' && !job.expired, nothingToDo = open && c.ready - (tool.allOrNothing ? c.same : 0) <= 0, dialog = tool.review.dialog(c, job);
     const title = open ? tool.review.title(c, job) : job.status === 'cancelled' ? t('This job was cancelled') : job.expired ? t('This check has expired') : t('Nothing can be done with this file yet');
     return html`${this.#head(title, [t('From {0}.', job.fileName), c.out && !tool.allOrNothing ? count(c.out, '{0} row will be left out.', '{0} rows will be left out.') : '', open ? tool.about?.(job, c) : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download all rows')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
       ${steps(tool.steps, 1)}
       ${job.expired ? alert('warning', t('A check is valid for 30 minutes. Upload the file again to continue.')) : nothing}
       ${job.status === 'failed' || job.status === 'completed' ? alert('warning', this.#problem(c)) : nothing}
+      ${open && tool.overview ? tool.overview(job, c) : nothing}
       ${open && tool.warning && c.ready ? alert('critical', tool.warning(c)) : nothing}
       ${nothingToDo ? alert('default', t('Everything already is as you want it. There is nothing to change.')) : nothing}
       ${this.#tabs()}
@@ -111,7 +115,7 @@ class Job extends Page {
     return html`${this.#head(checking ? t('Asking Brightspace how the copies ended') : tool.running(total), t('You can leave this page. The job keeps running and stays in Reports.'), checking || job.operation ? nothing : html`<d2l-button ?disabled=${this.busy || stopping} @click=${() => this.confirm('stop')}>${stopping ? t('Stopping…') : t('Stop job')}</d2l-button>`)}
       ${steps(tool.steps, 2)}
       ${paused ? alert('warning', t('There has been no progress for some minutes. The job continues by itself when the server or Brightspace answers again.')) : nothing}
-      <section class="box stack"><d2l-progress label=${[tool.progress(processed, total), remainingMs ? t('about {0} left', duration(remainingMs)) : ''].filter(Boolean).join(', ')} value=${percent} max="100"></d2l-progress>
+      <section class="box stack">${tool.runningBefore?.(job) ?? nothing}<d2l-progress label=${[tool.progress(processed, total), remainingMs ? t('about {0} left', duration(remainingMs)) : ''].filter(Boolean).join(', ')} value=${percent} max="100"></d2l-progress>
         ${tool.runningHint && !job.operation ? html`<p class="d2l-body-small">${t(tool.runningHint)}</p>` : nothing}
         ${checking ? nothing : html`<div class="stats">${stat(Math.max(0, processed - bad), t(tool.labels.done))}${stat(bad, t('Needs attention'))}${stat(Math.max(0, total - processed), t('Waiting'))}${stat(duration(elapsedMs), t('Time so far'))}</div>`}</section>
       ${bad && this.results?.items.length ? html`<section class="stack"><h2 class="d2l-heading-2">${t('Problems so far')}</h2>${this.#table(this.results.items, 'attention')}</section>` : nothing}
@@ -121,7 +125,7 @@ class Job extends Page {
   #finished(c) {
     const { tool, job, results } = this, total = c.all - c.out, actions = (tool.actions?.(job) ?? []), { copyCheck } = job, copying = ['queued', 'running'].includes(copyCheck?.status);
     const unclear = results.states.attention?.uncertain;
-    return html`${this.#head(tool.finished(c, total), [job.status === 'cancelled' ? t('Stopped.') : '', t('Started {0}, worked for {1}.', dateTime(job.confirmedAt), duration(job.progress.elapsedMs)), tool.id === 'course-copy' ? tool.about(job) : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download report')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
+    return html`${this.#head(tool.finished(c, total), [job.status === 'cancelled' ? t('Stopped.') : '', tool.finishedText?.(job) ?? '', t('Started {0}, worked for {1}.', dateTime(job.confirmedAt), duration(job.progress.elapsedMs)), tool.id === 'course-copy' ? tool.about(job) : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download report')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
       ${unclear ? alert('warning', count(unclear, 'Brightspace gave no clear answer for {0} row. Check it in Brightspace before you try again, because it may be done.', 'Brightspace gave no clear answer for {0} rows. Check them in Brightspace before you try again, because they may be done.')) : nothing}
       ${copyCheck ? alert(copying || copyCheck.copied < c.all - c.out ? 'default' : 'success', copying ? t('Checking the copies: {0} of {1}.', number(copyCheck.processed), number(copyCheck.total)) : t('Copies confirmed by Brightspace: {0} of {1}.', number(copyCheck.copied), number(c.all - c.out))) : nothing}
       ${results.retry || actions.length || (tool.copies && this.copyHistory) ? html`<div class="row">
@@ -140,8 +144,8 @@ class Job extends Page {
     if (phase === 'check') return html`${this.#checking()}${failure}`;
     if (phase === 'run') return html`${this.#running()}${failure}`;
     if (!this.results) return html`${failure}${loading()}`;
-    const { counts, states } = this.results, c = Object.assign({ ready: 0, out: 0, done: 0, attention: 0, waiting: 0, progress: 0 }, counts);
-    c.all = Object.values(counts).reduce((sum, n) => sum + n, 0); c.same = states.ready?.unchanged ?? 0;
+    const { counts, states } = this.results, c = Object.assign({ ready: 0, out: 0, done: 0, attention: 0, waiting: 0, progress: 0, templates: 0, warnings: 0 }, counts);
+    c.all = Object.entries(counts).reduce((sum, [group, n]) => sum + (BESIDE.includes(group) ? 0 : n), 0); c.same = states.ready?.unchanged ?? 0;
     return html`${failure}${phase === 'review' ? this.#review(c) : this.#finished(c)}`;
   }
 }

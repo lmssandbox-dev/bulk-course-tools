@@ -55,7 +55,17 @@
     "Selected time zone": "Zona horaria seleccionada",
     "User Full Name": "Nombre completo del usuario",
     "User Org Defined ID": "ID definido por la organización del usuario",
-    "User Email": "Correo electrónico del usuario"
+    "User Email": "Correo electrónico del usuario",
+    "Created": "Creado",
+    "Created ID": "ID creado",
+    "Code": "Código",
+    "Name": "Nombre",
+    "Department Code": "Código del departamento",
+    "Semester Code": "Código del semestre",
+    "Start UTC": "Inicio UTC",
+    "End UTC": "Fin UTC",
+    "Active": "Activo",
+    "Warnings": "Avisos"
   },
   "pt-BR": {
     "Created Source Course ID": "ID do curso de origem criado",
@@ -112,6 +122,16 @@
     "Selected time zone": "Fuso horário selecionado",
     "User Full Name": "Nome completo do usuário",
     "User Org Defined ID": "ID definido pela organização do usuário",
-    "User Email": "E-mail do usuário"
+    "User Email": "E-mail do usuário",
+    "Created": "Criado",
+    "Created ID": "ID criado",
+    "Code": "Código",
+    "Name": "Nome",
+    "Department Code": "Código do departamento",
+    "Semester Code": "Código do semestre",
+    "Start UTC": "Início UTC",
+    "End UTC": "Término UTC",
+    "Active": "Ativo",
+    "Warnings": "Avisos"
   }
 }
