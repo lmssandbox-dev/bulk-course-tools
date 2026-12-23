@@ -1,12 +1,13 @@
 # Bulk Course Tools
 
-An LTI 1.3 tool for Brightspace with five bulk tools and one report format. It runs on Render with a
+An LTI 1.3 tool for Brightspace with six bulk tools and one report format. It runs on Render with a
 PostgreSQL database on Neon.
 
 | Tool | What it does | Upload columns |
 |---|---|---|
 | Course Creator | Creates Source Courses in existing course templates | `SourceCourseName, SourceCourseCode, TemplateCode` |
 | Offering Creator | Creates empty course offerings, and the course templates they need when those do not exist | `OfferingName, OfferingCode, TemplateCode, TemplateName, DepartmentCode, SemesterCode, StartDate, EndDate, Active` |
+| Offering Updater | Changes existing course offerings: state, name, dates, semesters, homepage and navigation bar | `OfferingCode`, and any of `NewName, Active, StartDate, EndDate, SemesterCode, HomepageOriginCode, NavbarOriginCode` |
 | Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitCode` |
 | Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitCode, DestinationOrgUnitCode` |
 | Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitCode, ReplicaOrgUnitCode` |
@@ -31,6 +32,7 @@ of a module is in its folder, and is applied at every start.
 | `src/tools/course-deployer` | Tool 3 | `tool_deployer_*` |
 | `src/tools/activity-dates` | Tool 4 | none of its own |
 | `src/tools/offering-creator` | Tool 5 | none of its own |
+| `src/tools/offering-updater` | Tool 6 | none of its own |
 | `src/reports` | The CSV report of each tool, in English, Spanish and Portuguese | none |
 | `src/jobs` | Jobs of all tools: upload, preview, confirmation, progress, saving | `jobs_*` |
 | `src/course-codes` | Finds a course in Brightspace by its code | none |
@@ -71,6 +73,22 @@ on how fast Brightspace answers.
 Dates have one format, `yyyy-mm-dd-hh-mm`, in the time zone chosen at the upload. Rows that give one new
 template two names or two departments are left out. When a template cannot be created, its offerings are
 not started. After five refusals for lack of permission or unclear answers, the job starts nothing new.
+
+## Offering Updater
+
+An empty cell, like a missing column, leaves the value as it is. The check reads every offering and shows
+the old and new values; an offering that already has them is not touched.
+
+| In the file | What happens |
+|---|---|
+| `NewName`, `Active`, `StartDate`, `EndDate` | One update of the course. The other settings are read just before and sent back as they are. A date can be replaced, not removed |
+| `SemesterCode` | One or more semesters, separated by `\|`. They replace all the semesters the offering is in. New ones are added before old ones are removed, so a refusal never leaves it without a semester |
+| `HomepageOriginCode`, `NavbarOriginCode` | Copied from that offering with Brightspace's course copy, which also makes them the active ones, but **only if they are shared with the origin from a higher level**. Ones created inside the origin are copied, not activated, and duplicated by every copy |
+
+Each of the three is a separate request, so an offering can be partly updated. The file with the rows to
+correct then has only the parts that were not done, and never a copy without a clear outcome. The old
+values can be downloaded as a file for a new job. A job starts nothing new after five problems in a row,
+and stops waiting for copies when none has ended for ten minutes.
 
 ## Changing a screen
 
@@ -161,6 +179,7 @@ and no tool works until both agree.
 | All tools: finding courses | `organizations:organization:read` |
 | Course Creator | `orgunits:sourcecourses:write` |
 | Offering Creator | `orgunits:course:create` `orgunits:coursetemplate:create` |
+| Offering Updater | `orgunits:course:read` `orgunits:course:update`, `core:*:*` for homepages and navigation bars, and `organizations:organization:create` `organizations:organization:delete` for semesters. Without the last two, only rows with a `SemesterCode` are left out |
 | Course Copy | `core:*:*` |
 | Course Deployer | `manageCourses:deploy:manage` `orgunits:course:read` `orgunits:course:update` `core:*:*` |
 | Activity Dates | `dropbox:folders:read` `dropbox:folders:write` `quizzing:quizzes:read` `quizzing:quizzes:write` `discussions:forums:readonly` `discussions:topics:readonly` `discussions:topics:manage` |

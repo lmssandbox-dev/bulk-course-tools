@@ -16,7 +16,8 @@
         "Course Deployer",
         "Course Copy",
         "Course Creator",
-        "Offering Creator"
+        "Offering Creator",
+        "Offering Updater"
       ],
       "sourceFiles": [
         "src/course-codes/index.js"
@@ -73,16 +74,18 @@
       "method": "GET",
       "pattern": "/d2l/api/lp/{LP}/courses/{orgUnitId}",
       "features": [
-        "Course Deployer"
+        "Course Deployer",
+        "Offering Updater"
       ],
       "sourceFiles": [
-        "src/tools/course-deployer/client.js"
+        "src/tools/course-deployer/client.js",
+        "src/tools/offering-updater/client.js"
       ],
       "versionSource": "D2L_LP_VERSION; default 1.60",
       "documentedMinimum": "1.49",
       "applicationMinimum": "1.53 for Course Deployer",
       "contract": {
-        "response": "course record; consumed fields Identifier, Name, Code, IsActive and native course settings"
+        "response": "course record; consumed fields Identifier, Name, Code, IsActive, StartDate, EndDate, Semester and native course settings"
       },
       "versionBehavior": "Source Deployer preserves native status fields; payload shape is version-conditioned at LP 1.54.",
       "docs": [
@@ -129,16 +132,18 @@
       "method": "PUT",
       "pattern": "/d2l/api/lp/{LP}/courses/{orgUnitId}",
       "features": [
-        "Course Deployer"
+        "Course Deployer",
+        "Offering Updater"
       ],
       "sourceFiles": [
-        "src/tools/course-deployer/client.js"
+        "src/tools/course-deployer/client.js",
+        "src/tools/offering-updater/client.js"
       ],
       "versionSource": "D2L_LP_VERSION; default 1.60",
       "documentedMinimum": "1.49",
       "applicationMinimum": "1.53",
       "contract": {
-        "request": "course status fields, preserving existing native settings; response is verified by read-back"
+        "request": "course name, status and dates, preserving the other native settings; a null date keeps the old one; response is verified by read-back"
       },
       "versionBehavior": "Payload fields are version-conditioned at LP 1.54.",
       "docs": [
@@ -175,6 +180,175 @@
           "verifiedAt": "2026-10-11",
           "sources": [
             "https://docs.valence.desire2learn.com/res/course.html"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lp-orgstructure-parents-get",
+      "component": "lp",
+      "method": "GET",
+      "pattern": "/d2l/api/lp/{LP}/orgstructure/{orgUnitId}/parents/",
+      "features": [
+        "Offering Updater"
+      ],
+      "sourceFiles": [
+        "src/tools/offering-updater/client.js"
+      ],
+      "versionSource": "D2L_LP_VERSION; default 1.60",
+      "documentedMinimum": "1.49",
+      "applicationMinimum": "1.53",
+      "contract": {
+        "response": "JSON array of OrgUnit; consumed fields Identifier, Code, Name, Type"
+      },
+      "versionBehavior": "Tells every semester of a course; the course record has only one.",
+      "docs": [
+        "https://docs.valence.desire2learn.com/res/orgunit.html"
+      ],
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L route, scope and status codes reviewed 2026-12-23. Not yet tried on a tenant.",
+      "contractVerification": {
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "Method, route, OrgUnit array response, organizations:organization:read scope and route lifecycle reviewed against D2L documentation.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/orgunit.html"
+        ]
+      },
+      "minimumVersion": "1.49",
+      "versionRisks": [
+        {
+          "status": "at_risk",
+          "code": "route_deprecated",
+          "min": "1.46",
+          "max": "1.48",
+          "message": "D2L documents this route as deprecated in API versions 1.46–1.48.",
+          "verifiedAt": "2026-12-23",
+          "sources": [
+            "https://docs.valence.desire2learn.com/res/orgunit.html"
+          ]
+        },
+        {
+          "status": "critical",
+          "code": "route_obsolete",
+          "max": "1.45",
+          "message": "D2L documents this route as obsolete in API version 1.45 and earlier.",
+          "verifiedAt": "2026-12-23",
+          "sources": [
+            "https://docs.valence.desire2learn.com/res/orgunit.html"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lp-orgstructure-parent-add",
+      "component": "lp",
+      "method": "POST",
+      "pattern": "/d2l/api/lp/{LP}/orgstructure/{orgUnitId}/parents/",
+      "features": [
+        "Offering Updater"
+      ],
+      "sourceFiles": [
+        "src/tools/offering-updater/client.js"
+      ],
+      "versionSource": "D2L_LP_VERSION; default 1.60",
+      "documentedMinimum": "1.49",
+      "applicationMinimum": "1.53",
+      "contract": {
+        "request": "a bare JSON number, the id of the new parent",
+        "response": "HTTP 200; verified by read-back"
+      },
+      "versionBehavior": "Adds a semester to a course. D2L documents 400 as no permission to attach org units and 403 as no permission to edit the org structure.",
+      "docs": [
+        "https://docs.valence.desire2learn.com/res/orgunit.html"
+      ],
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L route, scope and status codes reviewed 2026-12-23. Not yet tried on a tenant.",
+      "contractVerification": {
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "Method, route, single-number body, organizations:organization:create scope, status codes and route lifecycle reviewed against D2L documentation.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/orgunit.html"
+        ]
+      },
+      "minimumVersion": "1.49",
+      "versionRisks": [
+        {
+          "status": "at_risk",
+          "code": "route_deprecated",
+          "min": "1.46",
+          "max": "1.48",
+          "message": "D2L documents this route as deprecated in API versions 1.46–1.48.",
+          "verifiedAt": "2026-12-23",
+          "sources": [
+            "https://docs.valence.desire2learn.com/res/orgunit.html"
+          ]
+        },
+        {
+          "status": "critical",
+          "code": "route_obsolete",
+          "max": "1.45",
+          "message": "D2L documents this route as obsolete in API version 1.45 and earlier.",
+          "verifiedAt": "2026-12-23",
+          "sources": [
+            "https://docs.valence.desire2learn.com/res/orgunit.html"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lp-orgstructure-parent-remove",
+      "component": "lp",
+      "method": "DELETE",
+      "pattern": "/d2l/api/lp/{LP}/orgstructure/{orgUnitId}/parents/{parentOrgUnitId}",
+      "features": [
+        "Offering Updater"
+      ],
+      "sourceFiles": [
+        "src/tools/offering-updater/client.js"
+      ],
+      "versionSource": "D2L_LP_VERSION; default 1.60",
+      "documentedMinimum": "1.49",
+      "applicationMinimum": "1.53",
+      "contract": {
+        "response": "HTTP 200; verified by read-back"
+      },
+      "versionBehavior": "Removes an old semester from a course, only after the new ones are there.",
+      "docs": [
+        "https://docs.valence.desire2learn.com/res/orgunit.html"
+      ],
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L route, scope and status codes reviewed 2026-12-23. Not yet tried on a tenant.",
+      "contractVerification": {
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "Method, route, organizations:organization:delete scope, status codes and route lifecycle reviewed against D2L documentation.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/orgunit.html"
+        ]
+      },
+      "minimumVersion": "1.49",
+      "versionRisks": [
+        {
+          "status": "at_risk",
+          "code": "route_deprecated",
+          "min": "1.46",
+          "max": "1.48",
+          "message": "D2L documents this route as deprecated in API versions 1.46–1.48.",
+          "verifiedAt": "2026-12-23",
+          "sources": [
+            "https://docs.valence.desire2learn.com/res/orgunit.html"
+          ]
+        },
+        {
+          "status": "critical",
+          "code": "route_obsolete",
+          "max": "1.45",
+          "message": "D2L documents this route as obsolete in API version 1.45 and earlier.",
+          "verifiedAt": "2026-12-23",
+          "sources": [
+            "https://docs.valence.desire2learn.com/res/orgunit.html"
           ]
         }
       ]
@@ -744,7 +918,8 @@
       "method": "POST",
       "pattern": "/d2l/api/le/{LE}/import/{destinationOrgUnitId}/copy/",
       "features": [
-        "Course Copy"
+        "Course Copy",
+        "Offering Updater"
       ],
       "sourceFiles": [
         "src/tools/course-copy/client.js"
@@ -778,7 +953,8 @@
       "pattern": "/d2l/api/le/{LE}/import/{destinationOrgUnitId}/copy/{jobToken}",
       "features": [
         "Course Copy",
-        "Course Deployer copy check"
+        "Course Deployer copy check",
+        "Offering Updater"
       ],
       "sourceFiles": [
         "src/tools/course-copy/client.js",

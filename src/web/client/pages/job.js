@@ -8,10 +8,10 @@ import { ACTIVE, checkingText } from '../states.js';
 // Lists beside the rows of the file: they are not part of its totals.
 const BESIDE = ['templates', 'warnings'];
 const SIZE = 50, POLL_MS = 2000;
-const TABS = { attention: 'Needs attention', progress: 'In progress', done: 'Done', ready: 'Ready', waiting: 'Waiting', out: 'Left out' };
+const TABS = { attention: 'Needs attention', progress: 'In progress', done: 'Done', ready: 'Ready', waiting: 'Waiting', out: 'Left out', unchanged: 'Nothing to change' };
 
 class Job extends Page {
-  static properties = { tool: { attribute: false }, server: { attribute: false }, jobId: { attribute: false }, copyHistory: { attribute: false }, job: { state: true }, results: { state: true }, tab: { state: true }, page: { state: true }, error: { state: true }, busy: { state: true } };
+  static properties = { tool: { attribute: false }, server: { attribute: false }, jobId: { attribute: false }, copyHistory: { attribute: false }, job: { state: true }, results: { state: true }, tab: { state: true }, kind: { state: true }, page: { state: true }, error: { state: true }, busy: { state: true } };
 
   get path() { return `/tools/${this.tool.id}/jobs/${this.jobId}`; }
   // check, review, run or done
@@ -21,7 +21,7 @@ class Job extends Page {
   }
   willUpdate(changed) {
     if (!changed.has('jobId')) return;
-    this.job = this.results = this.error = null; this.tab = null; this.page = 1; this.busy = false;
+    this.job = this.results = this.error = null; this.tab = null; this.kind = ''; this.page = 1; this.busy = false;
     this.#follow();
   }
   disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this.timer); }
@@ -43,7 +43,7 @@ class Job extends Page {
     if (this.isConnected && going) this.timer = setTimeout(() => this.#follow(), this.error ? POLL_MS * 5 : POLL_MS);
   }
   async #lines() {
-    const load = group => get(`${this.path}/results`, { group, offset: (this.page - 1) * SIZE, limit: SIZE });
+    const load = group => get(`${this.path}/results`, { group, kind: group === 'ready' ? this.kind : '', offset: (this.page - 1) * SIZE, limit: SIZE });
     const wanted = this.phase === 'run' ? 'attention' : this.tab;
     let results = await load(wanted ?? 'attention');
     const available = this.#groups(results.counts), group = wanted && (available.includes(wanted) || this.phase === 'run') ? wanted : available[0];
@@ -51,8 +51,13 @@ class Job extends Page {
     this.tab = group; this.results = { ...results, group };
   }
   // The part that needs a person comes first. A preview is read from its problems or from what will happen.
-  #groups(counts) { return (this.phase === 'review' ? (this.job.status === 'ready' ? ['templates', 'warnings', 'ready', 'out'] : ['out', 'ready', 'templates', 'warnings']) : ['attention', 'progress', 'done', 'waiting', 'templates', 'out']).filter(group => counts[group]); }
+  #groups(counts) { return (this.phase === 'review' ? this.tool.reviewGroups ?? (this.job.status === 'ready' ? ['templates', 'warnings', 'ready', 'out'] : ['out', 'ready', 'templates', 'warnings']) : ['attention', 'progress', 'done', 'waiting', 'templates', 'unchanged', 'out']).filter(group => counts[group]); }
   #open(tab, page = 1) { if (tab === this.tab && page === this.page) return; this.tab = tab; this.page = page; this.#lines().catch(error => { this.error = error; }); }
+
+  #filter(kind) { this.kind = kind; this.page = 1; this.#lines().catch(error => { this.error = error; }); }
+  #kinds() {
+    return html`<label class="show"><span class="d2l-input-label">${t('Show')}</span><select class="d2l-input-select" @change=${event => this.#filter(event.target.value)}>${this.tool.filter(this.job).map(([kind, text, total]) => html`<option value=${kind} ?selected=${kind === this.kind}>${text} (${number(total)})</option>`)}</select></label>`;
+  }
 
   async #send(action, body) {
     this.busy = true; this.error = null;
@@ -61,6 +66,7 @@ class Job extends Page {
     this.busy = false;
   }
   async #download(path, name) { try { await download(`${this.path}/${path}`, name); } catch (error) { this.error = error; } }
+  #previous() { return this.#download('previous', `${this.tool.id}-old-values.csv`); }
   #report() { return this.#download(`report?language=${language}`, `${this.tool.id}-results.csv`); }
 
   #table(lines, group) {
@@ -78,7 +84,7 @@ class Job extends Page {
     const { counts, items, total, group: loaded } = this.results, groups = this.#groups(counts);
     if (!groups.length) return nothing;
     const label = group => `${t(this.tool.labels[group] ?? TABS[group])} (${number(counts[group])})`;
-    return tabs(t('Rows'), groups.map(group => ({ id: group, text: label(group), content: () => (group !== loaded ? nothing : html`${this.phase === 'review' && this.tool.notes?.[group] ? html`<p class="d2l-body-compact quiet">${t(this.tool.notes[group])}</p>` : nothing}${this.#table(items, group)}${pager({ page: this.page, size: SIZE, total, change: page => this.#open(group, page) })}`) })), this.tab, tab => this.#open(tab));
+    return tabs(t('Rows'), groups.map(group => ({ id: group, text: label(group), content: () => (group !== loaded ? nothing : html`${this.phase === 'review' && this.tool.notes?.[group] ? html`<p class="d2l-body-compact quiet">${t(this.tool.notes[group])}</p>` : nothing}${this.phase === 'review' && group === 'ready' && this.tool.filter ? this.#kinds() : nothing}${this.#table(items, group)}${pager({ page: this.page, size: SIZE, total, change: page => this.#open(group, page) })}`) })), this.tab, tab => this.#open(tab));
   }
 
   #checking() {
@@ -91,7 +97,7 @@ class Job extends Page {
   #review(c) {
     const { tool, job } = this, open = job.status === 'ready' && !job.expired, nothingToDo = open && c.ready - (tool.allOrNothing ? c.same : 0) <= 0, dialog = tool.review.dialog(c, job);
     const title = open ? tool.review.title(c, job) : job.status === 'cancelled' ? t('This job was cancelled') : job.expired ? t('This check has expired') : t('Nothing can be done with this file yet');
-    return html`${this.#head(title, [t('From {0}.', job.fileName), c.out && !tool.allOrNothing && job.status !== 'cancelled' ? count(c.out, '{0} row will be left out.', '{0} rows will be left out.') : '', open ? tool.about?.(job, c) : job.status === 'cancelled' ? t('Nothing was changed in Brightspace.') : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download all rows')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
+    return html`${this.#head(title, [t('From {0}.', job.fileName), c.out && !tool.allOrNothing && job.status !== 'cancelled' ? count(c.out, '{0} row will be left out.', '{0} rows will be left out.') : '', open ? tool.about?.(job, c) : job.status === 'cancelled' ? t('Nothing was changed in Brightspace.') : ''].filter(Boolean).join(' '), html`${open && tool.previous && c.ready ? html`<d2l-button-subtle text=${t(tool.previous.before)} icon="tier1:download" @click=${this.#previous}></d2l-button-subtle>` : nothing}<d2l-button-subtle text=${t('Download all rows')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
       ${steps(tool.steps, 1)}
       ${job.expired ? alert('warning', t('A check is valid for 30 minutes. Upload the file again to continue.')) : nothing}
       ${job.status === 'failed' || job.status === 'completed' ? alert('warning', this.#problem(c)) : nothing}
@@ -117,7 +123,7 @@ class Job extends Page {
     return html`${this.#head(checking ? t('Asking Brightspace how the copies ended') : tool.running(total), t('You can leave this page. The job keeps running and stays in Reports.'), checking || job.operation ? nothing : html`<d2l-button ?disabled=${this.busy || stopping} @click=${() => this.confirm('stop')}>${stopping ? t('Stopping…') : t('Stop job')}</d2l-button>`)}
       ${steps(tool.steps, 2)}
       ${paused ? alert('warning', t('There has been no progress for some minutes. The job continues by itself when the server or Brightspace answers again.')) : nothing}
-      <section class="box stack">${tool.runningBefore?.(job) ?? nothing}<d2l-progress label=${[tool.progress(processed, total), remainingMs ? t('about {0} left', duration(remainingMs)) : ''].filter(Boolean).join(', ')} value=${percent} max="100"></d2l-progress>
+      <section class="box stack">${tool.runningBefore?.(job) ?? nothing}<d2l-progress label=${[tool.progress(processed, total), remainingMs ? t('about {0} left', duration(remainingMs)) : ''].filter(Boolean).join(', ')} value=${percent} max="100"></d2l-progress>${tool.runningAfter?.(job) ?? nothing}
         ${tool.runningHint && !job.operation ? html`<p class="d2l-body-small">${t(tool.runningHint)}</p>` : nothing}
         ${checking ? nothing : html`<div class="stats">${stat(Math.max(0, processed - bad), t(tool.labels.done))}${stat(bad, t('Needs attention'))}${stat(Math.max(0, total - processed), t('Waiting'))}${stat(duration(elapsedMs), t('Time so far'))}</div>`}</section>
       ${bad && this.results?.items.length ? html`<section class="stack"><h2 class="d2l-heading-2">${t('Problems so far')}</h2>${this.#table(this.results.items, 'attention')}</section>` : nothing}
@@ -125,15 +131,16 @@ class Job extends Page {
       ${confirmDialog({ id: 'stop', title: t('Stop this job?'), text: t('What is already done stays in Brightspace. Nothing new is started.'), button: t('Stop job'), back: t('Keep running'), yes: () => this.#send('cancel') })}`;
   }
   #finished(c) {
-    const { tool, job, results } = this, total = c.all - c.out, actions = (tool.actions?.(job) ?? []), { copyCheck } = job, copying = ['queued', 'running'].includes(copyCheck?.status);
-    const unclear = results.states.attention?.uncertain;
+    const { tool, job, results } = this, total = c.all - c.out - c.unchanged, actions = (tool.actions?.(job) ?? []), { copyCheck } = job, copying = ['queued', 'running'].includes(copyCheck?.status);
+    const unclear = results.states.attention?.uncertain, copyLink = tool.hasCopies && !tool.hasCopies(job) ? nothing : copyHistoryLink(tool, this.copyHistory);
     return html`${this.#head(tool.finished(c, total), [job.status === 'cancelled' ? t('Stopped.') : '', tool.finishedText?.(job) ?? '', t('Started {0}, worked for {1}.', dateTime(job.confirmedAt), duration(job.progress.elapsedMs)), tool.id === 'course-copy' ? tool.about(job) : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download report')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
       ${unclear ? alert('warning', count(unclear, 'Brightspace gave no clear answer for {0} row. Check it in Brightspace before you try again, because it may be done.', 'Brightspace gave no clear answer for {0} rows. Check them in Brightspace before you try again, because they may be done.')) : nothing}
       ${copyCheck ? alert(copying || copyCheck.copied < c.all - c.out ? 'default' : 'success', copying ? t('Checking the copies: {0} of {1}.', number(copyCheck.processed), number(copyCheck.total)) : t('Copies confirmed by Brightspace: {0} of {1}.', number(copyCheck.copied), number(c.all - c.out))) : nothing}
-      ${results.retry || actions.length || (tool.copies && this.copyHistory) ? html`<div class="row">
+      ${tool.previous && c.done + c.attention ? html`<section class="box between back"><div><h2 class="d2l-heading-3">${t(tool.previous.title)}</h2><p class="d2l-body-compact quiet">${t(tool.previous.text)}</p></div><d2l-button @click=${this.#previous}>${t(tool.previous.after)}</d2l-button></section>` : nothing}
+      ${results.retry || actions.length || (copyLink !== nothing) ? html`<div class="row">
         ${results.retry ? html`<d2l-button-subtle text=${t('Download the rows to correct as a CSV')} icon="tier1:download" @click=${() => this.#download('retry', `${tool.id}-rows-to-fix.csv`)}></d2l-button-subtle>` : nothing}
         ${actions.map(item => html`<d2l-button-subtle text=${t(item.text)} icon=${item.icon} ?disabled=${this.busy || copying} @click=${() => this.#send(item.action, item.body)}></d2l-button-subtle>`)}
-        ${copyHistoryLink(tool, this.copyHistory)}</div>` : nothing}
+        ${copyLink}</div>` : nothing}
       ${this.#tabs()}
       <div class="row">${tool.next ? html`<a class="button primary" href=${tool.next.href}>${t(tool.next.text)}</a>` : nothing}<a class="button" href="#/">${t('Back to all tools')}</a></div>`;
   }
@@ -146,7 +153,7 @@ class Job extends Page {
     if (phase === 'check') return html`${this.#checking()}${failure}`;
     if (phase === 'run') return html`${this.#running()}${failure}`;
     if (!this.results) return html`${failure}${loading()}`;
-    const { counts, states } = this.results, c = Object.assign({ ready: 0, out: 0, done: 0, attention: 0, waiting: 0, progress: 0, templates: 0, warnings: 0 }, counts);
+    const { counts, states } = this.results, c = Object.assign({ ready: 0, out: 0, done: 0, attention: 0, waiting: 0, progress: 0, templates: 0, warnings: 0, unchanged: 0 }, counts);
     c.all = Object.entries(counts).reduce((sum, [group, n]) => sum + (BESIDE.includes(group) ? 0 : n), 0); c.same = states.ready?.unchanged ?? 0;
     return html`${failure}${phase === 'review' ? this.#review(c) : this.#finished(c)}`;
   }

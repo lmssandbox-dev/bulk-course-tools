@@ -31,7 +31,7 @@ const LINE = {
   waiting: ['default', 'Waiting'], PENDING: ['default', 'Copying'], PROCESSING: ['default', 'Copying'],
   created: ['success', 'Created'], updated: ['success', 'Updated'], COMPLETE: ['success', 'Copied'], deployed: ['success', 'Deployed'],
   failed: ['alert', 'Failed'], FAILED: ['alert', 'Failed'], CANCELLED: ['alert', 'Cancelled'], COMPLETE_WITH_ERRORS: ['alert', 'Copied with errors'],
-  uncertain: ['alert', 'Not confirmed'], notAttempted: ['none', 'Not started'], notActivated: ['alert', 'Inactive'],
+  partly: ['alert', 'Partly updated'], uncertain: ['alert', 'Not confirmed'], notAttempted: ['none', 'Not started'], notActivated: ['alert', 'Inactive'],
 };
 export function lineStatus(line) {
   // An activity that is skipped after the confirmation was stopped, not found to exist.

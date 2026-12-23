@@ -65,7 +65,11 @@
     "Start UTC": "Inicio UTC",
     "End UTC": "Fin UTC",
     "Active": "Activo",
-    "Warnings": "Avisos"
+    "Warnings": "Avisos",
+    "Course ID": "ID del curso",
+    "What changes": "Qué cambia",
+    "Before": "Antes",
+    "After": "Después"
   },
   "pt-BR": {
     "Created Source Course ID": "ID do curso de origem criado",
@@ -132,6 +136,10 @@
     "Start UTC": "Início UTC",
     "End UTC": "Término UTC",
     "Active": "Ativo",
-    "Warnings": "Avisos"
+    "Warnings": "Avisos",
+    "Course ID": "ID do curso",
+    "What changes": "O que muda",
+    "Before": "Antes",
+    "After": "Depois"
   }
 }

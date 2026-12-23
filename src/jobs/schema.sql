@@ -1,11 +1,11 @@
--- Jobs: every upload in any of the five tools is one job. Applied on every start; safe to re-run.
+-- Jobs: every upload in any of the six tools is one job. Applied on every start; safe to re-run.
 -- The `tool` column says which tool a job belongs to.
 
 CREATE TABLE IF NOT EXISTS jobs_job (
   id                  UUID PRIMARY KEY,
   namespace           TEXT NOT NULL, -- Brightspace site (hash of its address)
   owner               TEXT NOT NULL, -- hash of the LTI user; only the owner can open a job
-  tool                TEXT NOT NULL CONSTRAINT jobs_job_tool_check CHECK (tool IN ('course-creator', 'offering-creator', 'course-copy', 'course-deployer', 'activity-dates')),
+  tool                TEXT NOT NULL CONSTRAINT jobs_job_tool_check CHECK (tool IN ('course-creator', 'offering-creator', 'offering-updater', 'course-copy', 'course-deployer', 'activity-dates')),
   file_name           TEXT,
   status              TEXT NOT NULL,
   operation           TEXT,          -- a follow-up on a finished job, such as 'check' or 'activate'
@@ -23,9 +23,9 @@ CREATE TABLE IF NOT EXISTS jobs_job (
 -- A database from before a tool was added has the shorter list.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'jobs_job'::regclass AND conname = 'jobs_job_tool_check' AND pg_get_constraintdef(oid) LIKE '%offering-creator%') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'jobs_job'::regclass AND conname = 'jobs_job_tool_check' AND pg_get_constraintdef(oid) LIKE '%offering-updater%') THEN
     ALTER TABLE jobs_job DROP CONSTRAINT IF EXISTS jobs_job_tool_check;
-    ALTER TABLE jobs_job ADD CONSTRAINT jobs_job_tool_check CHECK (tool IN ('course-creator', 'offering-creator', 'course-copy', 'course-deployer', 'activity-dates'));
+    ALTER TABLE jobs_job ADD CONSTRAINT jobs_job_tool_check CHECK (tool IN ('course-creator', 'offering-creator', 'offering-updater', 'course-copy', 'course-deployer', 'activity-dates'));
   END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS jobs_job_owner_idx ON jobs_job (namespace, owner, tool, created_at DESC);
