@@ -43,7 +43,7 @@ function advice(line) {
   return t(ADVICE.find(([words]) => words.test(line.detail))?.[1] ?? 'Correct the row and upload the file again.');
 }
 const row = { title: 'Row', width: 7, plain: true, cell: line => line.row }, offering = { title: 'Offering', width: 27, cell: line => course(line.course) };
-const problems = line => line.problems.map(({ keys, status, detail }) => html`<div>${keys.map(label).join(', ')}${status === 'uncertain' ? ` (${t('not confirmed')})` : ''}<small>${serverText(detail)}</small></div>`);
+const problems = line => line.problems.map(({ keys, status, detail, said }) => html`<div>${keys.map(label).join(', ')}${status === 'uncertain' ? ` (${t('not confirmed')})` : ''}<small>${serverText(detail)}</small>${said ? html`<small>${t('Answer from Brightspace: {0}', said)}</small>` : nothing}</div>`);
 const COLUMNS = {
   ready: job => [row, offering, { titled: changesTitle, width: 66, cell: line => changes(job, line) }],
   warnings: job => [row, offering, { title: 'Change', width: 22, cell: line => line.warnings.map(({ type }) => t(WARNINGS[type][0])) }, { title: 'Why to look at it', width: 44, cell: line => line.warnings.map(({ type, date }) => t(WARNINGS[type][1], dateTime(date, job.timeZone))) }],

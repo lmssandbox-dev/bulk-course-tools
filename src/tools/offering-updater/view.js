@@ -23,7 +23,7 @@ function before({ key, from }, zone) {
 function partState({ result }, finished) {
   if (!result) return finished ? { status: 'notAttempted', detail: '' } : null;
   if (['running', 'PENDING', 'PROCESSING'].includes(result.status)) return finished ? { status: 'uncertain', detail: 'No clear answer from Brightspace. Look at the course there first.' } : null;
-  return { status: result.status, detail: result.message ?? '' };
+  return { status: result.status, detail: result.message ?? '', said: result.said ?? '' };
 }
 function results(task, finished) {
   const states = task.parts.map(part => ({ keys: part.keys, ...partState(part, finished) }));

@@ -2,6 +2,7 @@
 
 const { id } = require('../../shared/id');
 const { courseStatusPayload } = require('../course-deployer/client');
+const { deploymentDiagnostics } = require('../course-deployer/diagnostics');
 
 // The answers with which Brightspace says that it changed nothing.
 const REJECTED = [400, 401, 403, 404, 429];
@@ -13,8 +14,14 @@ const has = (course, changes) => Object.entries(changes).every(([key, value]) =>
 // Every change reads the present value first, so repeating one that went through sends nothing.
 //
 // Results: { status: 'updated' | 'failed' | 'uncertain', message }, and
+//   said     the answer in Brightspace's own words, without secrets: 'HTTP 403: …'
 //   fatal    the next requests would have the same problem
 //   problem  they might: the job stops after a few of these in a row
+function saidBy(error, token) {
+  const { httpStatus, responseDetails } = deploymentDiagnostics(error.response, token);
+  return httpStatus ? `HTTP ${httpStatus}${responseDetails ? `: ${responseDetails.slice(0, 500)}` : ''}` : undefined;
+}
+
 function createUpdateClient({ api, http, oauth, lpRoot, lpVersion }) {
   const courseUrl = value => `${lpRoot}/courses/${id(value)}`;
   const parentsUrl = value => `${lpRoot}/orgstructure/${id(value)}/parents/`;
@@ -46,7 +53,7 @@ function createUpdateClient({ api, http, oauth, lpRoot, lpVersion }) {
       if (error.persistenceFailure) throw error;
       const status = statusOf(error);
       if (!REJECTED.includes(status)) return null;
-      return { status: 'failed', fatal: [401, 429].includes(status), problem: status === 403, message: words[status] ?? `Brightspace refused the request (HTTP ${status}).` };
+      return { status: 'failed', fatal: [401, 429].includes(status), problem: status === 403, message: words[status] ?? `Brightspace refused the request (HTTP ${status}).`, said: saidBy(error, token) };
     }
   }
 
@@ -95,7 +102,7 @@ function createUpdateClient({ api, http, oauth, lpRoot, lpVersion }) {
         for (const semester of missing) {
           const refused = await send({ method: 'POST', url: parentsUrl(orgUnitId), data: semester, headers: { 'Content-Type': 'application/json' } }, { // the body is only the number
             // D2L documents 400 as a lack of permission to attach org units.
-            400: 'Brightspace did not add the new semester (HTTP 400). The service user probably has no permission to attach courses to a semester. No semester was removed.', 403: 'The service user has no permission to change the semesters of a course.', 404: 'Brightspace no longer has this course or semester.',
+            400: 'Brightspace did not add the new semester (HTTP 400). The service user probably has no permission to attach courses to a semester. No semester was removed.', 403: 'Brightspace did not allow the semester change. Either the service user may not edit the organization structure, or the access of the app has no scope for it. No semester was removed.', 404: 'Brightspace no longer has this course or semester.',
           }, beforeSend);
           if (refused && semester === missing[0]) return { ...refused, problem: true };
           if (refused) return { ...refused, status: 'uncertain', message: 'Only some of the new semesters were added, and no old one was removed. Look at the course in Brightspace.' };
@@ -105,11 +112,15 @@ function createUpdateClient({ api, http, oauth, lpRoot, lpVersion }) {
       }
       const leaving = old.filter(semester => !wanted.includes(semester) && parents.has(semester));
       if (!leaving.length) return { status: 'updated' };
-      let fatal = false;
-      for (const semester of leaving) fatal ||= Boolean((await send({ method: 'DELETE', url: `${parentsUrl(orgUnitId)}${semester}` }, {}, beforeSend))?.fatal);
+      let fatal = false, said;
+      for (const semester of leaving) {
+        const refused = await send({ method: 'DELETE', url: `${parentsUrl(orgUnitId)}${semester}` }, {}, beforeSend);
+        fatal ||= Boolean(refused?.fatal);
+        said ??= refused?.said;
+      }
       parents = await again();
       if (parents && wanted.every(semester => parents.has(semester)) && !leaving.some(semester => parents.has(semester))) return { status: 'updated' };
-      return { status: 'uncertain', fatal, problem: true, message: 'The course is in the new semesters, but an old one was not removed. Remove it in Brightspace.' };
+      return { status: 'uncertain', fatal, problem: true, said, message: 'The course is in the new semesters, but an old one was not removed. Remove it in Brightspace.' };
     },
   };
 }

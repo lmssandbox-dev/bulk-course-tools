@@ -182,6 +182,15 @@ test('an old semester that stays is reported, and a semester changed after the c
   assert.deepEqual([moved.sent, lines(planned)[0].status], [[], 'failed']);
 });
 
+test('a refusal is shown in the words of Brightspace, without the token', async () => {
+  const refusal = Object.assign(new Error('HTTP 403'), { response: { status: 403, headers: {}, data: { Errors: [{ Message: 'Insufficient scope for Bearer secret-token' }] } } });
+  const s = setup({ answer: (method, path) => { if (method === 'POST' && /parents/.test(path)) throw refusal; } }), job = await s.run(await s.plan([{ OfferingCode: 'A', SemesterCode: 'S2' }]));
+  const [problem] = lines(job)[0].problems;
+  assert.deepEqual([problem.status, problem.said], ['failed', 'HTTP 403: Insufficient scope for Bearer [REDACTED]']);
+  assert.deepEqual([...s.parents[1]], ['10', '50', '60']);
+  assert.match(buildReport(job).csv, /No semester was removed\. Brightspace: HTTP 403: Insufficient scope/);
+});
+
 test('several semesters replace all the present ones, and the file to go back has all of them', async () => {
   const s = setup();
   s.parents[1] = new Set(['10', '50', '60', '61']); // the course itself says only S1
