@@ -46,7 +46,7 @@ function checkNewCode(column, code) {
 
 // Fills in the dates and the state of a row, or throws what is wrong with it.
 function readRow(row, zone) {
-  if (!row.name || !row.code || !row.templateCode || !row.departmentCode) throw new Error('The offering name, its code, the template code and the department code are required.');
+  if (!row.name || !row.code || !row.templateCode) throw new Error('The offering name, its code and the template code are required.');
   checkNewCode('OfferingCode', row.code);
   const startsAt = readDate('StartDate', row.startDate, zone), endsAt = readDate('EndDate', row.endDate, zone), isActive = readActive(row.active);
   if (startsAt && endsAt && startsAt >= endsAt) throw new Error('The end date must be after the start date.');

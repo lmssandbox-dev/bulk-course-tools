@@ -12,7 +12,7 @@ module.exports = function createOfferingCreator({ api, courseCodes }) {
   const enabled = () => atLeast(api.lpVersion, '1.59') && ['organizations:organization:read', 'orgunits:course:create', 'orgunits:coursetemplate:create'].every(api.can);
   return {
     id: 'offering-creator', view: require('./view'), csvHeaders: HEADERS, options: { defaultTimeZone: DEFAULT_ZONE }, confirmation: 'confirmCreation', enabled,
-    jobs: createOfferingJobs({ client: createOfferingClient({ api: api.client, http: api.http, oauth: api.oauth, lpRoot: api.lpRoot, lpVersion: api.lpVersion }), courseCodes }),
+    jobs: createOfferingJobs({ client: createOfferingClient({ http: api.http, oauth: api.oauth, lpRoot: api.lpRoot, lpVersion: api.lpVersion }), courseCodes }),
     canConfirm: enabled,
     // Offerings only. The page shows the new templates in a bar of their own, from templateSummary.
     counts(job) {

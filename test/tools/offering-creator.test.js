@@ -24,7 +24,6 @@ function setup({ units, client = {} } = {}) {
   // Codes that are only numbers exist in the helper; every other unknown code is free.
   let next = 900;
   const jobs = direct(createOfferingJobs({ courseCodes, client: {
-    parents: async () => [{ id: '50', code: 'SCI', name: 'Science' }],
     createTemplate: async task => { sent.push(`template ${task.Code}`); return made(++next); },
     createOffering: async (task, templateId) => { sent.push(`offering ${task.Code} in ${templateId}`); return made(++next); }, ...client,
   } }));
@@ -59,10 +58,10 @@ test('dates are read in the chosen time zone', async () => {
 
 test('every row that cannot be created is left out with its reason', async () => {
   const cases = [
-    [{ OfferingName: '' }, /required/], [{ DepartmentCode: '' }, /required/], [{ TemplateCode: '' }, /required/],
+    [{ OfferingName: '' }, /required/], [{ TemplateCode: '' }, /required/],
     [{ OfferingCode: 'OLD' }, /already exists/], [{ OfferingCode: 'A/B:C' }, /at most 50 characters/], [{ OfferingCode: 'x'.repeat(51) }, /at most 50/],
-    [{ DepartmentCode: 'NOPE' }, /^Department NOPE was not found/], [{ DepartmentCode: 'OLD' }, /OLD is not a department/], [{ SemesterCode: '2027-9' }, /^Semester 2027-9 was not found/], [{ SemesterCode: 'SCI' }, /SCI is not a semester/],
-    [{ TemplateCode: 'OLD' }, /not a course template/], [{ TemplateCode: 'TPL' }, /TPL does not exist, and the row has no template name/], [{ TemplateCode: 'T#1', TemplateName: 'T' }, /TemplateCode can have/],
+    [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: 'NOPE' }, /^Department NOPE was not found/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: 'OLD' }, /OLD is not a department/], [{ SemesterCode: '2027-9' }, /^Semester 2027-9 was not found/], [{ SemesterCode: 'SCI' }, /SCI is not a semester/],
+    [{ TemplateCode: 'OLD' }, /not a course template/], [{ TemplateCode: 'TPL' }, /TPL does not exist, and the row has no template name/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: '' }, /TPL does not exist, and the row has no department code/], [{ TemplateCode: 'T#1', TemplateName: 'T' }, /TemplateCode can have/],
     [{ StartDate: '01/02/2027' }, /StartDate "01\/02\/2027" is not in the right format/], [{ StartDate: '2027-02-01' }, /right format/], [{ EndDate: '2027-02-30 08:00' }, /EndDate .* exists/], [{ StartDate: '2027-02-01 24:00' }, /exists/],
     [{ StartDate: '2027-02-02 08:00', EndDate: '2027-02-02 08:00' }, /after the start/], [{ Active: 'maybe' }, /Yes, No or empty/],
     [{ OfferingCode: 'TWICE' }, /more than one row/], [{ OfferingCode: 'TWICE' }, /more than one row/], [{ TemplateCode: 'DOWN' }, /DOWN \(HTTP 500\)/], [{ TemplateCode: 'TT' }, /TT belongs to 2/],
@@ -92,12 +91,21 @@ test('rows that disagree about a new template are all left out', async () => {
   [/more than one name/, /more than one name/, /more than one department/, /more than one department/, /new template and to a new offering/].forEach((reason, i) => assert.match(job.rows[i].message, reason));
 });
 
-test('another name or department of an existing template is a warning, not a refusal', async () => {
-  const s = setup({ client: { parents: async id => { if (id === '11') throw new Error('no'); return [{ id: '50', code: 'SCI', name: 'Science' }]; } } });
-  const job = await s.plan([{ TemplateName: 'Botany' }, { DepartmentCode: 'HUM' }, { TemplateCode: 'MAT' }, {}]);
-  assert.deepEqual(job.rows.map(row => row.warnings), [['The file says "Botany". The template keeps its name.'], ['The file says department HUM, but the template is in SCI. It stays there.'], ['Brightspace did not say in which department this template is.'], []]);
-  assert.equal(job.offeringSummary.total, 4);
-  assert.deepEqual(view(job, { finished: false }).map(x => [x.group, x.also]), [['ready', 'warnings'], ['ready', 'warnings'], ['ready', 'warnings'], ['ready', undefined]]);
+test('another name of an existing template is a warning, not a refusal', async () => {
+  const job = await setup().plan([{ TemplateName: 'Botany' }, {}]);
+  assert.deepEqual(job.rows.map(row => row.warnings), [['The file says "Botany". The template keeps its name.'], []]);
+  assert.equal(job.offeringSummary.total, 2);
+  assert.deepEqual(view(job, { finished: false }).map(x => [x.group, x.also]), [['ready', 'warnings'], ['ready', undefined]]);
+});
+
+test('the department does not matter when the template exists', async () => {
+  const s = setup({ units: { DOWN: Object.assign(new Error('x'), { status: 500 }) } });
+  const job = await s.confirmed(['', 'HUM', 'NOPE', 'OLD', 'DOWN'].map(DepartmentCode => ({ DepartmentCode })));
+  assert.deepEqual(job.rows.map(row => [row.status, row.warnings]), Array(5).fill(['eligible', []]));
+  await s.jobs.execute(job);
+  assert.equal(s.sent.length, 5);
+  assert.ok(s.sent.every(text => text.endsWith(' in 10')));
+  assert.equal(buildReport(job, { language: 'en' }).csv.split('\r\n').length, 6);
 });
 
 test('when a template fails, its offerings are not started and the others go on', async () => {
@@ -152,7 +160,7 @@ test('cancelling starts nothing new, and an unsaved intention is not sent', asyn
 });
 
 test('the client sends what D2L documents and tells a refusal from an unclear answer', async () => {
-  const client = (http, lpVersion = '1.60') => createOfferingClient({ http, api: { read: async () => [{ Identifier: 50, Code: null, Name: 'Science' }] }, oauth: { getAccessToken: async () => 'token' }, lpRoot: 'https://tenant.example/d2l/api/lp/1.60', lpVersion }), before = async () => {};
+  const client = (http, lpVersion = '1.60') => createOfferingClient({ http, oauth: { getAccessToken: async () => 'token' }, lpRoot: 'https://tenant.example/d2l/api/lp/1.60', lpVersion }), before = async () => {};
   const requests = [], good = client(async config => { requests.push(config); return { status: 200, data: { Identifier: '123' } }; });
   assert.deepEqual(await good.createTemplate({ Name: 'Data', Code: 'DAT', DepartmentId: '50' }, before), made(123));
   const task = { Name: 'A', Code: 'A-1', SemesterId: null, StartDate: '2027-02-01T11:00:00.000Z', EndDate: null, IsActive: false };
@@ -167,5 +175,4 @@ test('the client sends what D2L documents and tells a refusal from an unclear an
   }
   assert.equal((await client(async () => ({ status: 200, data: {} })).createOffering(task, '10', before)).status, 'uncertain');
   await assert.rejects(client(assert.fail, '1.58').createOffering(task, '10', before), { code: 'LP_VERSION_UNSUPPORTED' });
-  assert.deepEqual(await good.parents('10'), [{ id: '50', code: '', name: 'Science' }]);
 });

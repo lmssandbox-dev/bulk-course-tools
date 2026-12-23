@@ -316,39 +316,6 @@
       "versionRisks": []
     },
     {
-      "id": "lp-orgstructure-parents",
-      "component": "lp",
-      "method": "GET",
-      "pattern": "/d2l/api/lp/{LP}/orgstructure/{orgUnitId}/parents/",
-      "features": [
-        "Offering Creator"
-      ],
-      "sourceFiles": [
-        "src/tools/offering-creator/client.js"
-      ],
-      "versionSource": "D2L_LP_VERSION; default 1.60",
-      "documentedMinimum": "1.49",
-      "applicationMinimum": "1.59",
-      "contract": {
-        "response": "JSON array of OrgUnit; consumed fields Identifier, Code, Name"
-      },
-      "versionBehavior": "Only used to warn when an existing template is in another department than the file says.",
-      "docs": [
-        "https://docs.valence.desire2learn.com/res/orgunit.html"
-      ],
-      "verifiedAt": "2026-12-23",
-      "contractEvidence": "Official D2L reference reviewed 2026-12-23; not yet tried on a tenant.",
-      "contractVerification": {
-        "status": "verified",
-        "verifiedAt": "2026-12-23",
-        "summary": "Method, route, OrgUnit array response and organizations:organization:read scope reviewed against D2L documentation.",
-        "sources": [
-          "https://docs.valence.desire2learn.com/res/orgunit.html"
-        ]
-      },
-      "versionRisks": []
-    },
-    {
       "id": "lp-versions",
       "component": "lp",
       "method": "GET",

@@ -26,7 +26,7 @@ const ADVICE = [
 ];
 function advice(line) {
   // These say what to do themselves.
-  if (/no template name|Use the same|Use two different|look up|did not answer|incomplete answer|required|can have at most|must be Yes/.test(line.detail)) return '';
+  if (/no template name|no department code|Use the same|Use two different|look up|did not answer|incomplete answer|required|can have at most|must be Yes/.test(line.detail)) return '';
   const found = ADVICE.find(([words]) => words.test(line.detail));
   return found ? t(found[1]) : line.status === 'invalid' ? t('Correct the row and upload the file again.') : '';
 }
@@ -54,10 +54,10 @@ export default {
   steps: ['Upload file', 'Check rows', 'Create offerings'], fileLabel: 'Course offering list, CSV file', checkButton: 'Check rows',
   columns: [
     ['OfferingName', 'Name of the new offering', true], ['OfferingCode', 'A code no other course uses', true], ['TemplateCode', 'The template to create the offering in. If the code does not exist, the template is created.', true],
-    ['TemplateName', 'Needed only when the template does not exist yet'], ['DepartmentCode', 'An existing department. New templates are created in it.', true], ['SemesterCode', 'Optional. An existing semester.'],
+    ['TemplateName', 'Needed only when the template does not exist yet'], ['DepartmentCode', 'Used only when the template does not exist yet. One existing department to create it in.'], ['SemesterCode', 'Optional. An existing semester.'],
     ['StartDate', 'Optional. Write it as yyyy-mm-dd hh:mm, such as 2027-02-01 08:00.'], ['EndDate', 'Optional. Same format, such as 2027-06-30 23:59. It must be after the start date.'], ['Active', 'Optional. Yes or No. Empty means Yes.'],
   ],
-  help: ['The file is checked first. You see which rows are ready, which templates are new and which rows are left out.', 'The template code alone decides where an offering goes. If the name in the file is different, you get a warning and the template keeps its name.',
+  help: ['The file is checked first. You see which rows are ready, which templates are new and which rows are left out.', 'The template code alone decides where an offering goes. If the name in the file is different, you get a warning and the template keeps its name. The department is used only for a new template.',
     'Dates have one format, yyyy-mm-dd hh:mm, and are read in the time zone you choose. A row with any other format is left out.', 'New templates are created first, then the offerings in them.',
     'An offering code that already exists is left out. The existing course is not changed.', 'Offerings are created empty. Use Copy course content to fill them.'],
   settings: () => html`<bct-offering-settings></bct-offering-settings>`, settingsBesideColumns: true,
@@ -68,7 +68,7 @@ export default {
     return html`<section class="box stats">${stat(created, t('New templates'))}${stat(active, t('Offerings start active'))}${stat(inactive, t('Offerings start inactive'))}${stat(noSemester, t('Offerings without a semester'))}</section>
       ${created ? alert('warning', count(created, '{0} course template does not exist yet and will be created. Read its code below, because a mistyped code also creates a template.', '{0} course templates do not exist yet and will be created. Read their codes below, because a mistyped code also creates a template.')) : nothing}`;
   },
-  notes: { templates: 'One offering alone in a new template can mean a mistyped code.', warnings: 'These rows are ready. The offerings go into the template with this code, even though something else in the row is different.' },
+  notes: { templates: 'One offering alone in a new template can mean a mistyped code.', warnings: 'These rows are ready. The offerings go into the template with this code, even though the name in the file is different.' },
   review: {
     title: c => t('{0} of {1} offerings are ready to create', number(c.ready), number(c.all)),
     button: c => (c.templates ? t('Create {0} and {1}', offerings(c.ready), templates(c.templates)) : t('Create {0}', offerings(c.ready))),

@@ -7,7 +7,7 @@ const { atLeast } = require('../../api/client');
 // these two routes D2L documents it as "the new org unit could not be found", so it may exist.
 const REJECTED = [400, 401, 403, 429];
 
-function createOfferingClient({ api, http, oauth, lpRoot, lpVersion }) {
+function createOfferingClient({ http, oauth, lpRoot, lpVersion }) {
   // Sends one creation, once.
   //   fatal    the next requests would have the same problem
   //   problem  they might: the job stops after a few of these
@@ -43,12 +43,6 @@ function createOfferingClient({ api, http, oauth, lpRoot, lpVersion }) {
       StartDate: task.StartDate, EndDate: task.EndDate, LocaleId: null, ForceLocale: false, ShowAddressBook: true,
       Description: { Content: '', Type: 'Html' }, CanSelfRegister: false, IsActive: task.IsActive,
     }, beforeSend),
-    // The org units right above a template: its departments.
-    async parents(templateId) {
-      const units = await api.read(`${lpRoot}/orgstructure/${id(templateId)}/parents/`);
-      if (!Array.isArray(units)) throw new Error('Invalid parents response');
-      return units.map(unit => ({ id: id(unit.Identifier), code: unit.Code ?? '', name: unit.Name ?? '' }));
-    },
   };
 }
 
