@@ -26,6 +26,9 @@ export const header = ({ crumbs = [], title, text, actions }) => html`
 export const steps = (titles, selected) => html`
   <d2l-labs-wizard class="steps" .stepTitles=${titles.map(title => t(title))} step-count=${titles.length} .selectedStep=${selected}></d2l-labs-wizard>`;
 
+// Brightspace's own list of copies, for the tools that copy.
+export const copyHistoryLink = (tool, url) => (tool.copies && url ? html`<a class="native" href=${url} target="_blank" rel="noopener">${t('View Copy Course History in Brightspace')}<d2l-icon icon="tier1:new-window"></d2l-icon></a>` : nothing);
+
 export const status = (state, text) => html`<d2l-status-indicator state=${state} text=${text}></d2l-status-indicator>`;
 export const alert = (type, text) => html`<d2l-alert type=${type}>${text}</d2l-alert>`;
 export const loading = () => html`<div class="center"><d2l-loading-spinner size="80"></d2l-loading-spinner></div>`;

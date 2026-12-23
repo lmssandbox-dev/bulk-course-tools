@@ -2,14 +2,14 @@
 import { html, nothing } from 'lit';
 import { download, get, post } from '../api.js';
 import { count, dateTime, duration, language, number, serverText, t } from '../i18n.js';
-import { alert, confirmDialog, course, header, loading, Page, pager, stat, steps, table, tabs } from '../parts.js';
+import { alert, confirmDialog, copyHistoryLink, course, header, loading, Page, pager, stat, steps, table, tabs } from '../parts.js';
 import { ACTIVE, checkingText } from '../states.js';
 
 const SIZE = 50, POLL_MS = 2000;
 const TABS = { attention: 'Needs attention', progress: 'In progress', done: 'Done', ready: 'Ready', waiting: 'Waiting', out: 'Left out' };
 
 class Job extends Page {
-  static properties = { tool: { attribute: false }, server: { attribute: false }, jobId: { attribute: false }, job: { state: true }, results: { state: true }, tab: { state: true }, page: { state: true }, error: { state: true }, busy: { state: true } };
+  static properties = { tool: { attribute: false }, server: { attribute: false }, jobId: { attribute: false }, copyHistory: { attribute: false }, job: { state: true }, results: { state: true }, tab: { state: true }, page: { state: true }, error: { state: true }, busy: { state: true } };
 
   get path() { return `/tools/${this.tool.id}/jobs/${this.jobId}`; }
   // check, review, run or done
@@ -123,10 +123,11 @@ class Job extends Page {
     const unclear = results.states.attention?.uncertain;
     return html`${this.#head(tool.finished(c, total), [job.status === 'cancelled' ? t('Stopped.') : '', t('Started {0}, worked for {1}.', dateTime(job.confirmedAt), duration(job.progress.elapsedMs)), tool.id === 'course-copy' ? tool.about(job) : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download report')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
       ${unclear ? alert('warning', count(unclear, 'Brightspace gave no clear answer for {0} row. Check it in Brightspace before you try again, because it may be done.', 'Brightspace gave no clear answer for {0} rows. Check them in Brightspace before you try again, because they may be done.')) : nothing}
-      ${copyCheck ? alert(copying ? 'default' : 'success', copying ? t('Checking the copies: {0} of {1}.', number(copyCheck.processed), number(copyCheck.total)) : t('Copies confirmed by Brightspace: {0} of {1}.', number(copyCheck.copied), number(c.all - c.out))) : nothing}
-      ${results.retry || actions.length ? html`<div class="row">
+      ${copyCheck ? alert(copying || copyCheck.copied < c.all - c.out ? 'default' : 'success', copying ? t('Checking the copies: {0} of {1}.', number(copyCheck.processed), number(copyCheck.total)) : t('Copies confirmed by Brightspace: {0} of {1}.', number(copyCheck.copied), number(c.all - c.out))) : nothing}
+      ${results.retry || actions.length || (tool.copies && this.copyHistory) ? html`<div class="row">
         ${results.retry ? html`<d2l-button-subtle text=${t('Download the rows to correct as a CSV')} icon="tier1:download" @click=${() => this.#download('retry', `${tool.id}-rows-to-fix.csv`)}></d2l-button-subtle>` : nothing}
-        ${actions.map(item => html`<d2l-button-subtle text=${t(item.text)} icon=${item.icon} ?disabled=${this.busy || copying} @click=${() => this.#send(item.action, item.body)}></d2l-button-subtle>`)}</div>` : nothing}
+        ${actions.map(item => html`<d2l-button-subtle text=${t(item.text)} icon=${item.icon} ?disabled=${this.busy || copying} @click=${() => this.#send(item.action, item.body)}></d2l-button-subtle>`)}
+        ${copyHistoryLink(tool, this.copyHistory)}</div>` : nothing}
       ${this.#tabs()}
       <div class="row">${tool.next ? html`<a class="button primary" href=${tool.next.href}>${t(tool.next.text)}</a>` : nothing}<a class="button" href="#/">${t('Back to all tools')}</a></div>`;
   }

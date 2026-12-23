@@ -69,6 +69,9 @@ async function createApp(config, { http = axios } = {}) {
   routes.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   routes.use(lti.requireLaunch, requireRole(config.allowedRoles));
   routes.get('/context', (req, res) => res.json({ user: { name: req.lti.user.name }, locale: req.lti.launch.locale, returnUrl: req.lti.launch.returnUrl, apiConfigured: api.configured }));
+  routes.get('/copy-history', async (_req, res) => {
+    try { res.json({ url: api.configured ? await api.copyHistoryUrl() : null }); } catch (error) { logFailure('copy_history_link', error); res.json({ url: null }); } // the pages work without the link
+  });
   routes.use(createJobRoutes({ engine, store: jobStore, tools }));
   routes.get('/api-health', async (_req, res) => res.json(await api.health.getLatest()));
   routes.post('/api-health/check', async (_req, res) => {

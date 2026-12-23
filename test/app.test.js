@@ -35,7 +35,8 @@ test('Bulk Course Tools', async t => {
     [`GET ${lp}/courses/{id}`]: ({ params: [id] }) => course(id),
     [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => { active[id] = data.IsActive; return null; },
     [`POST ${lp}/sourceCourses/{id}/deploy`]: ({ data }) => { assert.ok(data.TargetCourseOfferingIds.every(id => active[id] === false)); return 77; },
-    [`GET ${le}/ccb/logs`]: ({ query }) => ({ Next: null, Objects: [{ CopyCourseJobId: 5, Message: `Todos os dados copiados com êxito do orgUnitId: ${query.get('sourceOrgUnitId')} para o orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
+    [`GET ${le}/ccb/logs`]: ({ query }) => ({ Next: null, Objects: [{ CopyCourseJobId: 5, Message: `All data copied successfully from orgUnitId: ${query.get('sourceOrgUnitId')} to orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
+    [`GET ${lp}/organization/info`]: () => ({ Identifier: '6606', Name: 'Test site', TimeZone: 'America/Sao_Paulo' }),
     [`GET ${le}/import/{id}/copy/{token}`]: () => ({ Status: copyStatus }),
     [`GET ${le}/{id}/dropbox/folders/`]: () => [],
     [`GET ${le}/{id}/discussions/forums/`]: () => [],
@@ -94,6 +95,7 @@ test('Bulk Course Tools', async t => {
     assert.equal((await call('/tools', { as: 'nope' })).status, 401);
     assert.equal((await fetch(`${tool}/app/api/jobs`)).status, 401);
     assert.equal((await read('/context')).user.name, 'Ada Lovelace');
+    assert.equal((await read('/copy-history')).url, `${new URL(API).origin}/d2l/le/conversion/copy/history/View?ou=6606`);
     assert.deepEqual((await read('/tools')).tools.map(x => [x.id, x.enabled]), [['course-creator', true], ['course-copy', true], ['course-deployer', true], ['activity-dates', true]]);
     assert.equal((await call('/nothing')).status, 404);
     assert.equal((await call('/d2l/lp/1.60/users/whoami')).status, 404); // no open door to the API

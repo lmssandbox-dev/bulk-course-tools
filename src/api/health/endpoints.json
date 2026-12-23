@@ -747,7 +747,7 @@
         "src/tools/course-deployer/monitor.js"
       ],
       "versionSource": "D2L_LE_VERSION; default 1.97",
-      "documentedMinimum": null,
+      "documentedMinimum": "1.91",
       "applicationMinimum": "1.91",
       "contract": {
         "query": "sourceOrgUnitId, destinationOrgUnitId, startDate, optional endDate, pageSize",
@@ -757,14 +757,52 @@
       "docs": [
         "https://docs.valence.desire2learn.com/res/course.html#copying-courses"
       ],
-      "minimumVersion": null,
-      "verifiedAt": "2026-10-11",
-      "contractEvidence": "Source-derived usage summary; exact endpoint contract was not independently verified in the official D2L reference.",
+      "minimumVersion": "1.91",
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L route and log fields reviewed 2026-12-23. The English completion message was read in the copy logs of a tenant the same day.",
       "contractVerification": {
-        "status": "not_verified",
-        "verifiedAt": null,
-        "summary": "Route-specific request and response contract has not been fully reviewed against the linked D2L reference.",
-        "sources": []
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "Route, query parameters (bookmark, pageSize up to 100, both course ids, startDate, endDate), log fields and 403/404 answers reviewed against the D2L reference. Messages are free text in the site's language.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/course.html#copying-courses"
+        ]
+      },
+      "versionRisks": []
+    },
+    {
+      "id": "lp-organization-info",
+      "component": "lp",
+      "method": "GET",
+      "pattern": "/d2l/api/lp/{LP}/organization/info",
+      "features": [
+        "Course Copy",
+        "Course Deployer"
+      ],
+      "sourceFiles": [
+        "src/api/index.js"
+      ],
+      "versionSource": "D2L_LP_VERSION; default 1.60",
+      "documentedMinimum": null,
+      "applicationMinimum": null,
+      "contract": {
+        "query": "none",
+        "response": "organization; consumed field Identifier"
+      },
+      "versionBehavior": "Only used for the link to View Copy Course History; without an answer the link is left out.",
+      "docs": [
+        "https://docs.valence.desire2learn.com/res/orgunit.html"
+      ],
+      "minimumVersion": null,
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L route and response reviewed 2026-12-23. The history page lists copies only with this id in its address.",
+      "contractVerification": {
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "Method, route and Identifier field reviewed against the D2L reference.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/orgunit.html"
+        ]
       },
       "versionRisks": []
     }

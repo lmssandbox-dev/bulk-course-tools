@@ -11,10 +11,33 @@ const {COPIED}=require('./copy-check-store');
 
 const BATCH=10;
 const BATCHES_PER_TURN=20; // then another job's check gets a turn
+const MAX_PAGES=20; // of 100 messages; a copy writes about 50, plus one per overwritten file
+
+// Brightspace writes the logs in a language, not in codes. These are its messages for a finished full
+// copy, as seen on a real site. The message of a single component, or of other courses, never counts.
+const FULL_COPY=[
+ /^All data copied successfully from orgUnitId:\s*(\d+) to orgUnitId:\s*(\d+)\.?$/iu,
+ /^Todos os dados copiados com êxito do orgUnitId:\s*(\d+) para o orgUnitId:\s*(\d+)\.?$/iu,
+];
+function isFullCopy(message,sourceId,replicaId){
+ return FULL_COPY.some(pattern=>{const match=message.trim().match(pattern);return match&&match[1]===String(sourceId)&&match[2]===String(replicaId);});
+}
 
 // loadJob(id, owner) returns the deployment job with its tasks.
 function createCopyMonitor({store,loadJob,api,leRoot,now=Date.now}){
  const supported=atLeast(new URL(leRoot).pathname.split('/').at(-1),'1.91');
+ // Every log message for these courses. complete is false when there are more pages than we read.
+ async function readLogs(url){
+  const logs=[];
+  for(let page=1;;page++){
+   const response=await api.read(url.href);
+   if(!Array.isArray(response?.Objects)||response.Objects.some(log=>log?.CopyCourseJobId==null||typeof log.Message!=='string'))throw Error('shape');
+   logs.push(...response.Objects);
+   if(!response.Next)return {logs,complete:true};
+   if(page>=MAX_PAGES)return {logs,complete:false};
+   url=new URL(response.Next,url);
+  }
+ }
  async function checkReplica(job,task,target){
   const result={checkedAt:now(),status:'Awaiting copy logs',details:''};
   try{
@@ -23,20 +46,11 @@ function createCopyMonitor({store,loadJob,api,leRoot,now=Date.now}){
    else {
     const end=await store.nextSubmission(job.id,task.sourceId,target.orgUnitId,task.submittedAt);
     const url=new URL(leRoot+'/ccb/logs');url.searchParams.set('sourceOrgUnitId',task.sourceId);url.searchParams.set('destinationOrgUnitId',target.orgUnitId);url.searchParams.set('startDate',new Date(task.submittedAt).toISOString());url.searchParams.set('pageSize','100');if(end)url.searchParams.set('endDate',new Date(end).toISOString());
-    const response=await api.read(url.href);
-    const logs=response?.Objects;
-    if(!Array.isArray(logs))throw Error('shape');
-    const ids=new Set(logs.map(log=>String(log.CopyCourseJobId)));
-    if(logs.some(log=>log.CopyCourseJobId==null||typeof log.Message!=='string'))throw Error('shape');
-    result.status=response.Next||ids.size>1?'Unable to match copy logs':logs.length?'Copy logs available — completion unconfirmed':'Awaiting copy logs';
-    // Recognize the full-copy completion message observed in the tenant report,
-    // never a component-level success or a message for a different mapping.
-    if(!response.Next&&ids.size===1&&logs.some(log=>{
-     const match=log.Message.trim().match(/^Todos os dados copiados com êxito do orgUnitId:\s*(\d+) para o orgUnitId:\s*(\d+)\.?$/u);
-     return match&&match[1]===String(task.sourceId)&&match[2]===String(target.orgUnitId);
-    }))result.status=COPIED;
+    const {logs,complete}=await readLogs(url);
+    const ids=new Set(logs.map(log=>String(log.CopyCourseJobId))),clear=complete&&ids.size<=1;
+    result.status=!clear?'Unable to match copy logs':logs.some(log=>isFullCopy(log.Message,task.sourceId,target.orgUnitId))?COPIED:logs.length?'Copy logs available — completion unconfirmed':'Awaiting copy logs';
     result.details=logs.slice(0,10).map(log=>`Copy job ${log.CopyCourseJobId}: ${deploymentDiagnostics({data:{Message:log.Message}}).responseDetails||'Message unavailable'}`).join(' | ').slice(0,4000);
-    if(response.Next||ids.size>1)result.details='Multiple copy jobs or additional log pages found. The deployment cannot be matched conclusively. '+result.details;
+    if(!clear)result.details='Multiple copy jobs or additional log pages found. The deployment cannot be matched conclusively. '+result.details;
     if(end&&!logs.length){result.status='Unable to confirm';result.details='A newer deployment was submitted for this replica; no matching earlier logs were found.';}
    }
   }catch(error){

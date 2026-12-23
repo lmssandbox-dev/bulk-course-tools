@@ -3,10 +3,21 @@ import { count, number, serverText, t } from '../i18n.js';
 import { course, status } from '../parts.js';
 import { lineStatus } from '../states.js';
 
-const copyStatus = line => (line.copy === 'Copied successfully' ? status('success', t('Copied')) : status('none', t(line.copy ? 'Not confirmed yet' : 'Not checked')));
+// What the copy check found: the state, and what it means when the copy is not confirmed.
+const COPY = {
+  'Copied successfully': ['success', 'Copied'],
+  'Awaiting copy logs': ['none', 'Not confirmed yet', 'Brightspace has no record of this copy yet. Check again in a few minutes.'],
+  'Copy logs available — completion unconfirmed': ['none', 'Not confirmed yet', 'Brightspace started this copy and has not reported its end. Check again in a few minutes.'],
+  'Monitoring unavailable': ['alert', 'Could not check'],
+};
+function copyStatus(line) {
+  if (!line.copy) return status('none', t('Not checked'));
+  const [state, text, meaning] = COPY[line.copy] ?? ['none', 'Not confirmed yet', 'The copy records do not match this deployment clearly. Look at it in Brightspace.'];
+  return html`${status(state, t(text))}${meaning || line.copyDetail ? html`<small>${meaning ? t(meaning) : serverText(line.copyDetail)}</small>` : ''}`;
+}
 
 export default {
-  id: 'course-deployer', icon: 'tier3:classes', name: 'Deploy to replicas', description: 'Replace the content of replica courses with a source course.',
+  id: 'course-deployer', copies: true, icon: 'tier3:classes', name: 'Deploy to replicas', description: 'Replace the content of replica courses with a source course.',
   intro: 'Replace everything inside replica courses with the content of their source course. Nothing changes until you confirm in step 2.',
   steps: ['Upload file', 'Check courses', 'Deploy'], fileLabel: 'Source courses and replicas, CSV file', checkButton: 'Check courses',
   columns: [['SourceOrgUnitCode', 'The code of the source course'], ['ReplicaOrgUnitCode', 'The code of the course to replace, one per row']],
@@ -28,8 +39,8 @@ export default {
     { title: t('Row'), width: 8, plain: true, cell: line => line.row },
     { title: t('Replica course'), width: 34, cell: line => course(line.replica) },
     { title: t('Result'), width: 16, cell: lineStatus },
-    ...(phase === 'done' ? [{ title: t('Copy'), width: 16, cell: copyStatus }] : []),
-    { title: t('Details'), width: phase === 'done' ? 26 : 42, cell: line => (line.group === 'ready' ? t('Will be replaced.') : html`${serverText(line.detail)}${line.inactive ? html`<small>${t('This replica may still be inactive.')}</small>` : ''}`) },
+    ...(phase === 'done' ? [{ title: t('Copy'), width: 24, cell: copyStatus }] : []),
+    { title: t('Details'), width: phase === 'done' ? 18 : 42, cell: line => (line.group === 'ready' ? t('Will be replaced.') : html`${serverText(line.detail)}${line.inactive ? html`<small>${t('This replica may still be inactive.')}</small>` : ''}`) },
   ],
   actions: job => {
     const finished = ['submitted', 'submittedWithErrors', 'outcomeUnknown', 'interrupted', 'failed', 'activationWithErrors', 'activated', 'reviewed', 'cancelled'].includes(job.status) && job.confirmedAt;
