@@ -11,9 +11,10 @@ services:
     name: bulk-course-tools
     runtime: node
     region: virginia   # cannot be changed later; make the Neon project in AWS US East 1 (N. Virginia)
-    # Paid: 0.5 CPU, 512 MB. `free` works for a small try, but it sleeps after 15 minutes without
-    # visits, and a running job waits until the next visit.
-    plan: 0.5c-512mb
+    # Free, for the first tests: it sleeps after 15 minutes without visits, and a running job waits
+    # until the next visit. For large jobs use 0.5c-512mb, the smallest paid plan (0.5 CPU, 512 MB).
+    # Change it here, because Render applies this file again when it changes.
+    plan: free
     buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
     # Node.js does not limit its own memory to the server's. Without these two options, Activity Dates
     # with 60,000 activities went over 512 MB and was stopped.

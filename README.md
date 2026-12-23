@@ -121,8 +121,9 @@ The tool needs an address before Brightspace can register it, so it starts witho
 
 Good to know:
 
-- `render.yaml` asks for Render's smallest paid plan. The free one sleeps after 15 minutes without
-  visits. A job that is running then waits, and goes on from its last saved step at the next visit.
+- `render.yaml` asks for Render's free plan, for the first tests. It sleeps after 15 minutes without
+  visits. A job that is running then waits, and goes on from its last saved step at the next visit. For
+  large jobs, change `plan` to `0.5c-512mb`, the smallest paid plan.
 - Large jobs take time, because Brightspace is asked gently. With 5,000 rows on a simulated Brightspace:
   Course Creator 7 minutes, Course Copy 7, Course Deployer about 15, Activity Dates about 30 with three
   activities per course. Most of Deployer's time goes into making each replica inactive and active again,
