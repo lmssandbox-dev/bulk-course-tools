@@ -5,7 +5,7 @@ PostgreSQL database on Neon.
 
 | Tool | What it does | Upload columns |
 |---|---|---|
-| Course Creator | Creates Source Courses from templates | `SourceCourseName, SourceCourseCode, TemplateCode` |
+| Course Creator | Creates Source Courses in existing course templates | `SourceCourseName, SourceCourseCode, TemplateCode` |
 | Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitCode, DestinationOrgUnitCode` |
 | Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitCode, ReplicaOrgUnitCode` |
 | Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitCode` |

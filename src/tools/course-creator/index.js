@@ -1,6 +1,6 @@
 'use strict';
 
-// Tool 1, Course Creator: makes Source Courses from course templates, listed in a CSV.
+// Tool 1, Course Creator: makes the Source Courses of a CSV, each in an existing course template.
 
 const { atLeast } = require('../../api/client');
 const { createCreationClient } = require('./client');

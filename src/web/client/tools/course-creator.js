@@ -12,8 +12,8 @@ function advice(line) {
 }
 
 export default {
-  id: 'course-creator', icon: 'tier3:import', name: 'Create source courses', description: 'Make new source courses from an existing course template.',
-  intro: 'Make new source courses from an existing course template. Nothing is created until you confirm in step 2.',
+  id: 'course-creator', icon: 'tier3:import', name: 'Create source courses', description: 'Make new source courses in an existing course template.',
+  intro: 'Make new source courses in an existing course template. Nothing is created until you confirm in step 2.',
   steps: ['Upload file', 'Check rows', 'Create courses'], fileLabel: 'Source course list, CSV file', checkButton: 'Check rows',
   columns: [['SourceCourseName', 'Name of the new course'], ['SourceCourseCode', 'The code of the new course. No other course uses it.'], ['TemplateCode', 'The code of the course template to create it in']],
   help: ['The file is checked first. You see which rows are ready and which are left out.', 'Each course is created once. If Brightspace gives no clear answer, the row is marked and is not sent again.'],
