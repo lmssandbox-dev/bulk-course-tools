@@ -740,6 +740,8 @@
   "Brightspace did not add the new semester (HTTP 400). The service user probably has no permission to attach courses to a semester. No semester was removed.": "O Brightspace não adicionou o novo semestre (HTTP 400). Provavelmente o usuário de serviço não tem permissão para associar cursos a um semestre. Nenhum semestre foi removido.",
   "Brightspace did not allow the semester change. Either the service user may not edit the organization structure, or the access of the app has no scope for it. No semester was removed.": "O Brightspace não permitiu a alteração de semestre. Ou o usuário de serviço não pode editar a estrutura da organização, ou o acesso do aplicativo não tem o escopo necessário. Nenhum semestre foi removido.",
   "No clear answer from Brightspace, and no new offering with this code and name was found. Look for it in Brightspace first; the request is not repeated.": "Sem resposta clara do Brightspace, e nenhuma oferta nova com este código e nome foi encontrada. Procure primeiro no Brightspace; o pedido não é repetido.",
+  "In the copy log:": "No registro da cópia:",
+  "The report has the whole log.": "O relatório tem o registro completo.",
   "Answer from Brightspace: {0}": "Resposta do Brightspace: {0}",
   "{0} re-offering": "{0} reoferta",
   "{0} re-offerings": "{0} reofertas",

@@ -23,7 +23,17 @@ function describe(response, error, token) {
   return `HTTP ${response.status}: ${responseDetails.slice(0, 500) || 'unreadable content'}`;
 }
 
+const MAX_LOG_PAGES = 5;
+// Brightspace gives a copy message no level, and writes it in the language of the service user. So these
+// words only choose which messages to show first. The report has all of them.
+const PROBLEM = /err(?:or|o)|fail|falh|fall[aóo]|unable|could not|cannot|can't|not (?:be |been )?(?:copied|found|allowed|supported)|skipp|permi|denied|negad|denegad|\bn[ãa]o\b|\bno se\b/i;
+
 function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
+  function logsUrl(sourceId, offeringId, since) {
+    const url = new URL(`${leRoot}/ccb/logs`);
+    for (const [key, value] of Object.entries({ sourceOrgUnitId: id(sourceId), destinationOrgUnitId: id(offeringId), startDate: new Date(since).toISOString(), pageSize: 100 })) url.searchParams.set(key, value);
+    return url;
+  }
   return {
     // The course template a source course is in, or null. A new offering goes into the same one.
     async readTemplate(sourceId) {
@@ -69,10 +79,8 @@ function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
     // The number of the copy that fills a new offering, or null while Brightspace does not list it.
     // The offering is new, so its first copy from this source course is the one of the re-offering.
     async findCopy(sourceId, offeringId, since) {
-      const url = new URL(`${leRoot}/ccb/logs`);
-      for (const [key, value] of Object.entries({ sourceOrgUnitId: id(sourceId), destinationOrgUnitId: id(offeringId), startDate: new Date(since).toISOString(), pageSize: 100 })) url.searchParams.set(key, value);
       let logs;
-      try { logs = (await api.read(url.href))?.Objects; } catch (error) {
+      try { logs = (await api.read(logsUrl(sourceId, offeringId, since).href))?.Objects; } catch (error) {
         if ((error.response?.status ?? error.status) === 404) return null;
         throw error;
       }
@@ -85,6 +93,20 @@ function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
       const state = (await api.read(`${leRoot}/import/${id(offeringId)}/copy/${id(copyId)}`))?.Status;
       if (!STATES.includes(state)) throw new Error('Unknown copy status');
       return state;
+    },
+    // What Brightspace wrote about a copy, in order: { problems, log }.
+    async readLog(sourceId, offeringId, copyId, since) {
+      const logs = [];
+      let url = logsUrl(sourceId, offeringId, since);
+      for (let page = 1; url && page <= MAX_LOG_PAGES; page++) {
+        const { Objects, Next } = (await api.read(url.href)) ?? {};
+        if (!Array.isArray(Objects)) throw new Error('Unexpected copy logs');
+        logs.push(...Objects.filter(entry => String(entry?.CopyCourseJobId) === copyId && typeof entry.Message === 'string'));
+        url = Next ? new URL(Next, url) : null;
+      }
+      logs.sort((a, b) => Number(a.LogId ?? 0) - Number(b.LogId ?? 0));
+      const messages = [...new Set(logs.map(entry => deploymentDiagnostics({ data: { Message: entry.Message } }).responseDetails).filter(Boolean))];
+      return { problems: messages.filter(text => PROBLEM.test(text)).slice(0, 10).map(text => text.slice(0, 300)), log: messages.join(' | ').slice(0, 8000) };
     },
   };
 }

@@ -37,7 +37,7 @@ const CONTENT = {
 };
 const content = line => (CONTENT[line.content] ? status(CONTENT[line.content][0], t(CONTENT[line.content][1])) : line.status === 'waiting' ? '' : t(line.content === 'unknown' ? 'Not known' : 'Not copied'));
 // The answer is shown when the app could not read it. The report has it for every row.
-const details = line => html`${line.id ? t('Course ID {0}', line.id) : serverText(line.detail)}${line.id && line.detail ? html`<small>${serverText(line.detail)}</small>` : nothing}${line.said && (!line.id || line.foundByCode) ? html`<small>${t('Answer from Brightspace: {0}', line.said)}</small>` : nothing}`;
+const details = line => html`${line.id ? t('Course ID {0}', line.id) : serverText(line.detail)}${line.id && line.detail ? html`<small>${serverText(line.detail)}</small>` : nothing}${line.said && (!line.id || line.foundByCode) ? html`<small>${t('Answer from Brightspace: {0}', line.said)}</small>` : nothing}${line.problems?.length ? html`<small><strong>${t('In the copy log:')}</strong></small>${line.problems.map(text => html`<small>${text}</small>`)}<small>${t('The report has the whole log.')}</small>` : nothing}`;
 
 const row = { title: 'Row', width: 6, plain: true, cell: line => line.row }, offering = { title: 'New offering', width: 22, cell: line => course(line.course) }, source = { title: 'Source course', width: 17, cell: line => course(line.source) };
 const COLUMNS = {

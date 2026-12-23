@@ -2,7 +2,7 @@
 
 const { outcome } = require('../tools/course-reoffer/view');
 
-const HEADINGS = ['CSV row', 'Source Course ID', 'Source Course Code', 'Source Course Name', 'Created ID', 'Code', 'Name', 'Course Template ID', 'Course Template Code', 'Course Template Name', 'Semester Code', 'Start UTC', 'End UTC', 'Active', 'Status', 'Copy status', 'Message', 'Answer from Brightspace', 'Warnings'];
+const HEADINGS = ['CSV row', 'Source Course ID', 'Source Course Code', 'Source Course Name', 'Created ID', 'Code', 'Name', 'Course Template ID', 'Course Template Code', 'Course Template Name', 'Semester Code', 'Start UTC', 'End UTC', 'Active', 'Status', 'Copy status', 'Message', 'Answer from Brightspace', 'Copy logs', 'Warnings'];
 const COPY = { none: '', unknown: 'unknown', WAITING: 'PENDING' };
 
 // Every row of the file.
@@ -14,7 +14,7 @@ function rows(job) {
     return {
       failed: row.status === 'invalid' || now.group === 'attention',
       cells: [row.row, row.source?.id, row.sourceCode, row.source?.name, now.id, row.code, row.name, row.template?.id, row.template?.code, row.template?.name, row.semesterCode, row.startsAt, row.endsAt, row.isActive == null ? row.active : row.isActive ? 'Yes' : 'No',
-        now.status, COPY[now.content] ?? now.content, message, now.said, (row.warnings ?? []).length ? 'The end date has already passed.' : ''],
+        now.status, COPY[now.content] ?? now.content, message, now.said, now.log, (row.warnings ?? []).length ? 'The end date has already passed.' : ''],
     };
   });
 }
