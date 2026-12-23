@@ -37,11 +37,11 @@ function loadConfig() {
       platform: {
         url: platformUrl, // Issuer
         name: env('LTI_PLATFORM_NAME', 'Brightspace'),
-        clientId: env('LTI_CLIENT_ID'),
-        authenticationEndpoint: env('LTI_AUTH_ENDPOINT'),
-        accessTokenEndpoint: env('LTI_TOKEN_ENDPOINT'),
+        clientId: env('LTI_CLIENT_ID', ''), // empty: the app starts, and refuses launches
+        authenticationEndpoint: env('LTI_AUTH_ENDPOINT', `${platformUrl}/d2l/lti/authenticate`),
+        accessTokenEndpoint: env('LTI_TOKEN_ENDPOINT', 'https://auth.brightspace.com/core/connect/token'),
         authorizationServer: env('LTI_AUDIENCE', '') || undefined,
-        keysetUrl: env('LTI_KEYSET_URL'),
+        keysetUrl: env('LTI_KEYSET_URL', `${platformUrl}/d2l/.well-known/jwks`),
       },
       deploymentIds: list(env('LTI_DEPLOYMENT_ID', '')), // empty: every deployment
     },

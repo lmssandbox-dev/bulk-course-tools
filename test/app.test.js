@@ -282,5 +282,22 @@ test('Bulk Course Tools', async t => {
     assert.equal((await read('/context')).apiConfigured, false);
   });
 
+  await t.test('before the LTI registration the tool starts, serves its keys and refuses launches', async () => {
+    await app.stop();
+    process.env.LTI_CLIENT_ID = '';
+    process.env.LTI_PLATFORM_URL = 'https://new-site.example';
+    for (const key of ['LTI_AUTH_ENDPOINT', 'LTI_KEYSET_URL', 'LTI_TOKEN_ENDPOINT', 'D2L_API_URL']) delete process.env[key];
+    const config = loadConfig();
+    assert.equal(config.lti.platform.authenticationEndpoint, 'https://new-site.example/d2l/lti/authenticate');
+    assert.equal(config.lti.platform.keysetUrl, 'https://new-site.example/d2l/.well-known/jwks');
+    assert.equal(config.api.apiUrl, 'https://new-site.example');
+    app = await createApp(config, { http });
+    await app.start();
+    assert.equal((await fetch(`${tool}/health/database`)).status, 200);
+    assert.equal((await (await fetch(`${tool}/d2l-api/jwks`)).json()).keys.length, 1);
+    const login = await fetch(`${tool}/lti/login?${new URLSearchParams({ iss: 'https://new-site.example', login_hint: 'x', target_link_uri: `${tool}/lti/launch`, client_id: 'any' })}`, { redirect: 'manual' });
+    assert.ok(login.status >= 400, `login answered ${login.status}`);
+  });
+
   assert.deepEqual([...api.problems, ...platform.problems], []);
 });
