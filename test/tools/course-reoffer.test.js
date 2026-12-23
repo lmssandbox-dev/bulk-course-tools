@@ -120,7 +120,8 @@ test('after an unclear answer the new offering is looked for, and never asked fo
   assert.equal(sent, 4);
   assert.deepEqual(job.tasks.map(({ result }) => [result.status, result.CreatedOrgUnitId, result.copy?.status]), [['created', '901', 'COMPLETE'], ['uncertain', undefined, undefined], ['uncertain', undefined, undefined], ['uncertain', undefined, undefined]]);
   assert.equal(view(job, { finished: true })[3].said, 'HTTP 200: {}');
-  assert.match(buildReport(job).csv, /Unclear\. Brightspace: HTTP 200: \{\}/);
+  assert.match(buildReport(job).csv, /"created","COMPLETE","","HTTP 200: \{\}"[^\n]*\r\n(?:.*\r\n)*.*"Unclear\.","HTTP 200: \{\}"/); // the answer is kept for every row
+  assert.deepEqual(view(job, { finished: true }).map(line => line.foundByCode), [true, undefined, undefined, undefined]);
 });
 
 test('after an interruption copies are followed again and nothing sent is repeated', async () => {
@@ -158,7 +159,7 @@ test('the client sends what D2L documents and tells a refusal from an unclear an
   const base = { oauth: { getAccessToken: async () => 'token' }, lpRoot: 'https://tenant.example/d2l/api/lp/1.60', leRoot: 'https://tenant.example/d2l/api/le/1.97' }, before = async () => {};
   const client = (http, lpVersion = '1.60') => createReofferClient({ ...base, http, lpVersion });
   const task = { SourceId: '100', Name: 'A', Code: 'A-1', SemesterId: '60', StartDate: '2027-02-01T11:00:00.000Z', EndDate: null, IsActive: false }, requests = [];
-  for (const data of [123, '123', { OrgUnitId: 123 }, { orgUnitId: 123 }, { Identifier: '123' }]) assert.deepEqual(await client(async config => { requests.push(config); return { status: 200, data }; }).reoffer(task, before), { status: 'created', orgUnitId: '123', submissionAttempted: true });
+  for (const data of [123, '123', { OrgUnitId: 123 }, { orgUnitId: 123 }, { Identifier: '123' }]) assert.deepEqual(await client(async config => { requests.push(config); return { status: 200, data }; }).reoffer(task, before), { status: 'created', orgUnitId: '123', submissionAttempted: true, said: `HTTP 200: ${JSON.stringify(data)}` });
   assert.deepEqual([requests[0].method, new URL(requests[0].url).pathname], ['POST', '/d2l/api/lp/1.60/sourceCourses/100/reofferCourse']);
   assert.deepEqual(requests[0].data, { Name: 'A', Code: 'A-1', IsActive: false, StartDate: '2027-02-01T11:00:00.000Z', EndDate: null, Semesters: [60] });
   await client(async config => { requests.push(config); return { status: 200, data: 1 }; }).reoffer({ ...task, SemesterId: null }, before);

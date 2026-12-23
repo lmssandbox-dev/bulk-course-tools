@@ -10,7 +10,7 @@ function outcome(result, finished) {
   const { status, message = '', said = '', CreatedOrgUnitId: id = null, copy } = result;
   if (status !== 'created') return { group: 'attention', status, content: status === 'uncertain' ? 'unknown' : 'none', detail: message, said };
   const copying = isCopying(result), content = copying && finished ? 'UNCONFIRMED' : copy.status;
-  return { group: content === 'COMPLETE' ? 'done' : copying && !finished ? 'progress' : 'attention', status, content, detail: copy.message ?? '', id };
+  return { group: content === 'COMPLETE' ? 'done' : copying && !finished ? 'progress' : 'attention', status, content, detail: copy.message ?? '', id, said, foundByCode: Boolean(result.foundByCode) };
 }
 
 module.exports = {

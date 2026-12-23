@@ -165,7 +165,7 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
           const orgUnitId = answered ?? (result.status === 'uncertain' ? await findCreated(task) : null);
           if (orgUnitId) {
             problems = 0; movedAt = now();
-            await record(index, { status: 'created', submissionAttempted: true, CreatedOrgUnitId: orgUnitId, sentAt, copy: { status: 'WAITING' } });
+            await record(index, { status: 'created', submissionAttempted: true, CreatedOrgUnitId: orgUnitId, said: result.said, foundByCode: !answered, sentAt, copy: { status: 'WAITING' } });
             follow(index);
             return;
           }

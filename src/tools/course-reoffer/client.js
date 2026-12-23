@@ -15,10 +15,10 @@ function newId(data) {
   if (data === null || typeof data !== 'object') return id(data);
   return id(Object.entries(data).find(([key]) => /^(orgunitid|identifier)$/i.test(key))?.[1]);
 }
-// What came back, for a person to read: an answer the app cannot read, a refusal, or why there was none.
+// What came back, for a person to read: the answer, a refusal, or why there was none.
 function describe(response, error, token) {
-  if (error.response) return saidBy(error, token);
-  if (!response) return `No HTTP answer${/^[A-Z_]{3,40}$/.test(error.code ?? '') ? ` (${error.code})` : ''}`;
+  if (error?.response) return saidBy(error, token);
+  if (!response) return `No HTTP answer${/^[A-Z_]{3,40}$/.test(error?.code ?? '') ? ` (${error.code})` : ''}`;
   const { responseDetails = '' } = deploymentDiagnostics({ data: JSON.stringify(response.data) ?? '' }, token);
   return `HTTP ${response.status}: ${responseDetails.slice(0, 500) || 'unreadable content'}`;
 }
@@ -51,7 +51,7 @@ function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
         });
         const orgUnitId = newId(response.data);
         if (!Number.isSafeInteger(Number(orgUnitId))) throw new Error('Invalid returned org unit ID');
-        return { status: 'created', orgUnitId, submissionAttempted: true };
+        return { status: 'created', orgUnitId, submissionAttempted: true, said: describe(response, null, token) };
       } catch (error) {
         if (error.persistenceFailure) throw error; // the rate limit could not be saved: not an answer of Brightspace
         const status = error.response?.status ?? error.status, rejected = REJECTED.includes(status);
