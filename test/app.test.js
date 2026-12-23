@@ -284,6 +284,25 @@ test('Bulk Course Tools', async t => {
     }
   });
 
+  await t.test('a checked job can be cancelled in every tool, and then never runs', async () => {
+    const dates = { timeZone: 'America/Sao_Paulo', scheduleMode: 'uniform', activityTypes: 'quiz', start: '2028-02-01T08:00', due: '2028-02-10T23:59', end: '2028-02-12T23:59' };
+    const files = {
+      'course-creator': [`${HEADERS.join(',')}\nWaiting,WAIT-1,T1`, {}], 'offering-creator': [`${OFFERINGS}\nWaiting,WAIT-2,T1,,,,,,`, {}],
+      'course-copy': [`${COPY}R1,R2`, { copyMode: 'all' }], 'course-deployer': [`${DEPLOY}SRC,R1`, {}], 'activity-dates': [`${DATES}R1\n`, dates],
+    };
+    const { tools } = await read('/tools'), writes = () => api.calls.filter(call => ['POST', 'PUT'].includes(call.method)).length;
+    for (const [id, [csv, fields]] of Object.entries(files)) {
+      const { path, job } = await prepare(id, csv, fields), before = writes();
+      assert.equal(job.status, 'ready', `${id}: ${JSON.stringify(job)}`);
+      const res = await send(`${path}/cancel`);
+      assert.deepEqual([res.status, (await res.json()).status], [202, 'cancelled'], id);
+      assert.equal((await send(`${path}/confirm`, { [tools.find(tool => tool.id === id).confirmation]: true })).status, 409, id);
+      assert.equal((await send(`${path}/cancel`)).status, 409, id);
+      assert.ok((await read('/jobs?status=cancelled&limit=100')).jobs.some(x => path.endsWith(x.id)), id);
+      assert.equal(writes(), before, id);
+    }
+  });
+
   await t.test('uploads that cannot be used get a clear answer', async () => {
     const expected = async (res, status, message) => { assert.equal(res.status, status); assert.match((await res.json()).message, message); };
     await expected(await upload('course-creator', 'x'.repeat(5 * 1024 * 1024 + 1)), 413, /5 MB/);

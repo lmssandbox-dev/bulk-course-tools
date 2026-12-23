@@ -91,7 +91,7 @@ class Job extends Page {
   #review(c) {
     const { tool, job } = this, open = job.status === 'ready' && !job.expired, nothingToDo = open && c.ready - (tool.allOrNothing ? c.same : 0) <= 0, dialog = tool.review.dialog(c, job);
     const title = open ? tool.review.title(c, job) : job.status === 'cancelled' ? t('This job was cancelled') : job.expired ? t('This check has expired') : t('Nothing can be done with this file yet');
-    return html`${this.#head(title, [t('From {0}.', job.fileName), c.out && !tool.allOrNothing ? count(c.out, '{0} row will be left out.', '{0} rows will be left out.') : '', open ? tool.about?.(job, c) : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download all rows')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
+    return html`${this.#head(title, [t('From {0}.', job.fileName), c.out && !tool.allOrNothing && job.status !== 'cancelled' ? count(c.out, '{0} row will be left out.', '{0} rows will be left out.') : '', open ? tool.about?.(job, c) : job.status === 'cancelled' ? t('Nothing was changed in Brightspace.') : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download all rows')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
       ${steps(tool.steps, 1)}
       ${job.expired ? alert('warning', t('A check is valid for 30 minutes. Upload the file again to continue.')) : nothing}
       ${job.status === 'failed' || job.status === 'completed' ? alert('warning', this.#problem(c)) : nothing}
@@ -101,7 +101,9 @@ class Job extends Page {
       ${this.#tabs()}
       <d2l-floating-buttons><div class="row">
         ${open && !nothingToDo ? html`<d2l-button primary ?disabled=${this.busy} @click=${() => this.confirm('start')}>${tool.review.button(c)}</d2l-button>` : nothing}
-        <a class="button" href="#/${tool.id}">${c.out ? t('Upload a corrected file') : t('Start over')}</a><a class="button" href="#/">${t('Back to all tools')}</a></div></d2l-floating-buttons>
+        <a class="button" href="#/${tool.id}">${c.out ? t('Upload a corrected file') : t('Start over')}</a><a class="button" href="#/">${t('Back to all tools')}</a>
+        ${open ? html`<d2l-button ?disabled=${this.busy} @click=${() => this.confirm('cancel')}>${t('Cancel job')}</d2l-button>` : nothing}</div></d2l-floating-buttons>
+      ${confirmDialog({ id: 'cancel', title: t('Cancel this job?'), text: t('Nothing was changed in Brightspace. A cancelled job cannot run any more: upload the file again if you need it.'), button: t('Cancel job'), yes: () => this.#send('cancel') })}
       ${confirmDialog({ id: 'start', ...dialog, critical: tool.critical, yes: () => this.#send('confirm', { [tool.confirmation]: true }) })}`;
   }
   #problem(c) {
