@@ -100,6 +100,12 @@ test('another name or department of an existing template is a warning, not a ref
   assert.deepEqual(view(job, { finished: false }).map(x => [x.group, x.also]), [['ready', 'warnings'], ['ready', 'warnings'], ['ready', 'warnings'], ['ready', undefined]]);
 });
 
+test('a template in several departments accepts each of them without a warning', async () => {
+  const s = setup({ units: { ENG: { id: 52, type: 'Department', name: 'Engineering' } }, client: { parents: async () => [{ id: '50', code: 'SCI', name: 'Science' }, { id: '51', code: 'HUM', name: 'Humanities' }] } });
+  const job = await s.plan([{ DepartmentCode: 'SCI' }, { DepartmentCode: 'HUM' }, { DepartmentCode: 'ENG' }]);
+  assert.deepEqual(job.rows.map(row => row.warnings), [[], [], ['The file says department ENG, but the template is in SCI, HUM. It stays there.']]);
+});
+
 test('the department can be empty when the template exists', async () => {
   const asked = [], s = setup({ client: { parents: async id => { asked.push(id); return [{ id: '50', code: 'SCI', name: 'Science' }]; } } });
   const job = await s.confirmed([{ DepartmentCode: '' }, { TemplateCode: 'MAT' }]);
