@@ -81,7 +81,7 @@ export default {
   running: total => count(total, 'Creating {0} re-offering', 'Creating {0} re-offerings'),
   // Two bars, because Brightspace copies the content after it made the offering.
   work({ reofferSummary: s }, left) {
-    const bar = (label, value) => html`<d2l-progress size="small" label=${label} value=${value} max=${s.total}></d2l-progress>`, copied = s.ready + s.copyProblems;
+    const bar = (label, value) => html`<d2l-progress label=${label} value=${value} max=${s.total}></d2l-progress>`, copied = s.ready + s.copyProblems;
     return html`${bar(t('Offerings created: {0} of {1}', number(s.created), number(s.total)), s.created)}${bar([t('Content copied by Brightspace: {0} of {1}', number(copied), number(s.total)), left].filter(Boolean).join(', '), copied)}
       <div class="stats">${stat(s.ready, t('Ready to use'))}${stat(s.copying, t('Content being copied'))}${stat(s.failed + s.uncertain + s.notAttempted + s.copyProblems, t('Needs attention'))}${stat(s.waiting, t('Waiting'))}</div>`;
   },
