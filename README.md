@@ -16,6 +16,9 @@ PostgreSQL database on Neon.
 Courses and templates are always given by org code, never by Brightspace id. A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
 confirmation, work in the background, report as CSV.
 
+**Copies.** While a job with open copies, or a list that has it, is open in a browser, the app also asks about
+them by itself: after a minute, then less often, for a day, and about 200 copies at a time (`src/jobs/auto-check.js`).
+
 **Status:** the server and the screens are complete. They are tested with a stand-in for Brightspace,
 not yet with a real one.
 

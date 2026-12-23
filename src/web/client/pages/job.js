@@ -3,7 +3,7 @@ import { html, nothing } from 'lit';
 import { download, get, post } from '../api.js';
 import { count, dateTime, duration, language, number, serverText, t } from '../i18n.js';
 import { alert, confirmDialog, copyHistoryLink, course, header, loading, Page, pager, stat, steps, table, tabs } from '../parts.js';
-import { ACTIVE, checkingText } from '../states.js';
+import { ACTIVE, checkingText, isCopying } from '../states.js';
 
 // Lists beside the rows of the file: they are not part of its totals.
 const BESIDE = ['templates', 'warnings'];
@@ -33,14 +33,15 @@ class Job extends Page {
     try {
       const job = await get(this.path);
       if (id !== this.jobId) return;
-      const before = this.job && this.phase, { failed = 0, uncertain = 0 } = job.progress.counts ?? {}, problems = `${job.status} ${failed + uncertain} ${job.copyCheck?.status ?? ''} ${job.copyCheck?.processed ?? ''}`;
+      const before = this.job && this.phase, { failed = 0, uncertain = 0 } = job.progress.counts ?? {}, problems = `${job.status} ${failed + uncertain} ${job.copyCheck?.status ?? ''} ${job.copyCheck?.processed ?? ''}${isCopying(job) ? job.updatedAt : ''}`;
       this.job = job; this.error = null;
       if (this.phase !== before) { this.tab = this.results = this.shown = null; this.page = 1; }
       if (this.phase !== 'check' && (this.phase !== 'run' || failed + uncertain > 0) && problems !== this.shown) { this.shown = problems; await this.#lines(); }
       if (before && before !== this.phase) { await this.updateComplete; this.querySelector('h1')?.focus(); }
     } catch (error) { if (id !== this.jobId) return; this.error = error; if ([401, 403, 404].includes(error.status)) return; }
     const going = !this.job || ACTIVE.includes(this.job.status) || ['queued', 'running'].includes(this.job.copyCheck?.status);
-    if (this.isConnected && going) this.timer = setTimeout(() => this.#follow(), this.error ? POLL_MS * 5 : POLL_MS);
+    const copying = this.job && isCopying(this.job);
+    if (this.isConnected && (going || copying)) this.timer = setTimeout(() => this.#follow(), this.error || !going ? POLL_MS * 5 : POLL_MS);
   }
   async #lines() {
     const load = group => get(`${this.path}/results`, { group, kind: group === 'ready' ? this.kind : '', offset: (this.page - 1) * SIZE, limit: SIZE });
@@ -133,7 +134,7 @@ class Job extends Page {
   #finished(c) {
     const { tool, job, results } = this, total = c.all - c.out - c.unchanged, actions = (tool.actions?.(job) ?? []), { copyCheck } = job, copying = ['queued', 'running'].includes(copyCheck?.status);
     const unclear = results.states.attention?.uncertain, copyLink = tool.hasCopies && !tool.hasCopies(job) ? nothing : copyHistoryLink(tool, this.copyHistory);
-    return html`${this.#head(tool.finished(c, total), [job.status === 'cancelled' ? t('Stopped.') : '', tool.finishedText?.(job) ?? '', t('Started {0}, worked for {1}.', dateTime(job.confirmedAt), duration(job.progress.elapsedMs)), tool.id === 'course-copy' ? tool.about(job) : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download report')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
+    return html`${this.#head(tool.finished(c, total), [job.status === 'cancelled' ? t('Stopped.') : '', tool.finishedText?.(job) ?? '', t('Started {0}, worked for {1}.', dateTime(job.confirmedAt), duration(job.progress.elapsedMs)), tool.id === 'course-copy' ? tool.about(job) : '', isCopying(job) && Date.now() - Date.parse(job.confirmedAt) < 24 * 3600000 ? t('This page updates by itself.') : ''].filter(Boolean).join(' '), html`<d2l-button-subtle text=${t('Download report')} icon="tier1:download" @click=${this.#report}></d2l-button-subtle>`)}
       ${unclear ? alert('warning', count(unclear, 'Brightspace gave no clear answer for {0} row. Check it in Brightspace before you try again, because it may be done.', 'Brightspace gave no clear answer for {0} rows. Check them in Brightspace before you try again, because they may be done.')) : nothing}
       ${copyCheck ? alert(copying || copyCheck.copied < c.all - c.out ? 'default' : 'success', copying ? t('Checking the copies: {0} of {1}.', number(copyCheck.processed), number(copyCheck.total)) : t('Copies confirmed by Brightspace: {0} of {1}.', number(copyCheck.copied), number(c.all - c.out))) : nothing}
       ${tool.previous && c.done + c.attention ? html`<section class="box between back"><div><h2 class="d2l-heading-3">${t(tool.previous.title)}</h2><p class="d2l-body-compact quiet">${t(tool.previous.text)}</p></div><d2l-button @click=${this.#previous}>${t(tool.previous.after)}</d2l-button></section>` : nothing}

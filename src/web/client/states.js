@@ -21,8 +21,11 @@ function deployed({ progress, copyCheck }) {
   if (copyCheck?.problems) return JOB.copyNeedsAttention;
   return copyCheck?.copied >= progress.total ? JOB.copiesConcluded : JOB.copiesInProcess;
 }
+const stateOf = job => (isDeployed(job) ? deployed(job) : JOB[job.status]);
+// Its copies are still open, so the server asks about them now and then.
+export const isCopying = job => stateOf(job) === JOB.copiesInProcess;
 export function jobStatus(job) {
-  const [state, text] = job.expired ? ['none', 'Expired'] : isDeployed(job) ? deployed(job) : JOB[job.status] ?? ['none', job.status];
+  const [state, text] = job.expired ? ['none', 'Expired'] : stateOf(job) ?? ['none', job.status];
   return status(state, t(text));
 }
 

@@ -285,6 +285,27 @@ test('Bulk Course Tools', async t => {
     assert.equal((await upload('course-copy', `${COPY}R1,R2`, { copyMode: 'selected' })).status, 400);
   });
 
+  await t.test('open copies are asked about while someone looks at them', async () => {
+    const seen = new Set(), later = path => database.query("UPDATE jobs_job SET updated_at = updated_at - interval '2 minutes' WHERE id = $1", [path.split('/').at(-1)]);
+    const until = async (path, done) => { for (let i = 0; i < 200; i++) { const job = await read(path); seen.add(job.status); if (done(job)) return job; await new Promise(resolve => setTimeout(resolve, 50)); } return assert.fail(`${path} stayed open`); };
+    copyStatus = 'PROCESSING';
+    const { path } = await prepare('course-copy', `${COPY}R1,R2`, { copyMode: 'all' });
+    await send(`${path}/confirm`, { confirmCopy: true });
+    await wait(path, ['copiesInProcess']);
+    copyStatus = 'COMPLETE';
+    await read(path); await read('/jobs'); await new Promise(resolve => setTimeout(resolve, 200));
+    assert.equal((await read(path)).status, 'copiesInProcess'); // too early to ask
+    await later(path); await read('/jobs');
+    await until(path, job => job.status === 'copiesConcluded');
+    assert.deepEqual([...seen].filter(status => ['queued', 'running'].includes(status)), []);
+
+    const deploy = await prepare('course-deployer', `${DEPLOY}SRC,R1`);
+    await send(`${deploy.path}/confirm`, { confirmReset: 'yes' });
+    await wait(deploy.path, ['activated']);
+    await later(deploy.path);
+    await until(deploy.path, job => job.copyCheck?.copied === 1);
+  });
+
   await t.test('Activity Dates: current and new dates before the change', async () => {
     const { path, job } = await prepare('activity-dates', `${DATES}R1\n`, { timeZone: 'America/Sao_Paulo', scheduleMode: 'uniform', activityTypes: 'quiz', start: '2027-02-01T08:00', due: '2027-02-10T23:59', end: '2027-02-12T23:59' });
     assert.equal(job.status, 'ready', JSON.stringify(job));
@@ -302,10 +323,10 @@ test('Bulk Course Tools', async t => {
 
   await t.test('jobs of all tools in one list; other people see none of them', async () => {
     const mine = await read('/jobs?limit=2');
-    assert.equal(mine.total, 9);
+    assert.equal(mine.total, 11);
     assert.equal(mine.jobs.length, 2);
     assert.equal((await read('/jobs?tool=course-creator')).total, 3);
-    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 7);
+    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 8);
     const other = await platform.launch(tool, { sub: 'user-2' }), { id } = mine.jobs[0];
     assert.equal((await (await call('/jobs', { as: other.ltik })).json()).total, 0);
     for (const path of ['', '/items/tasks', '/results', '/retry', '/previous', '/report']) assert.equal((await call(`/tools/activity-dates/jobs/${id}${path}`, { as: other.ltik })).status, 404);

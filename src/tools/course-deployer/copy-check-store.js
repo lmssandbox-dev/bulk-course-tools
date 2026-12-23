@@ -3,6 +3,7 @@
 // The copy check in PostgreSQL (tool_deployer_copy_check, tool_deployer_copy_result).
 
 const { randomUUID } = require('node:crypto');
+const { copiesToAsk } = require('../../jobs/auto-check');
 const { targetStatus } = require('./outcomes');
 
 const LEASE_MS = 10 * 60 * 1000; // a batch can wait out a rate-limit pause
@@ -15,6 +16,13 @@ const clean = text => String(text ?? '').replaceAll('\0', '').toWellFormed();
 const pendingReplicas = job => job.tasks.flatMap(task => task.targets
   .filter(target => ['submitted', 'uncertain'].includes(targetStatus(task, target)) && job.copyMonitor?.[target.orgUnitId]?.status !== COPIED)
   .map(target => String(target.orgUnitId)));
+
+// The copies an automatic check asks about: those that can still end well, the oldest answers first.
+function openReplicas(job) {
+  const last = replica => job.copyMonitor?.[replica];
+  const open = pendingReplicas(job).filter(replica => !last(replica) || OPEN.includes(last(replica).status));
+  return copiesToAsk({ copyCheckAuto: true }, open, replica => last(replica)?.checkedAt);
+}
 
 function createCopyCheckStore({ database, namespace, now = Date.now }) {
   const date = ms => new Date(ms);
@@ -38,10 +46,10 @@ function createCopyCheckStore({ database, namespace, now = Date.now }) {
       return row ? { status: row.status, processed: row.processed, total: row.total, copied: row.copied, problems: row.problems, lastCheckedAt: row.last_batch_at?.toISOString() ?? null } : null;
     },
     // job: loaded and attached. False when the deployment is still running or has nothing to check.
-    async request(job) {
+    async request(job, { auto = false } = {}) {
       if (BUSY.includes(job.status)) return false;
       if (['queued', 'running'].includes(job.copyCheck?.status)) return true;
-      const targets = pendingReplicas(job);
+      const targets = auto ? openReplicas(job) : pendingReplicas(job);
       if (!targets.length) return false;
       await database.query(
         `INSERT INTO tool_deployer_copy_check AS c (job_id, run_id, status, target_ids, total, requested_at) VALUES ($1, $2, 'queued', $3, $4, $5)

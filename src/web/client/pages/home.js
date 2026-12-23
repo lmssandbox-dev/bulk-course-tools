@@ -2,7 +2,7 @@ import { html, nothing } from 'lit';
 import { get } from '../api.js';
 import { dateTime, duration, LANGUAGES, language, setLanguage, t } from '../i18n.js';
 import { alert, header, Page, table } from '../parts.js';
-import { ACTIVE, checkingText, isDeployed, jobStatus } from '../states.js';
+import { ACTIVE, checkingText, isCopying, isDeployed, jobStatus } from '../states.js';
 import { TOOLS } from '../tools/index.js';
 
 // "468 of 471 courses", or what the preview is doing.
@@ -30,7 +30,7 @@ class Home extends Page {
       this.jobs = (await get('/jobs', { limit: 6 })).jobs;
       this.error = null;
     } catch (error) { this.error = error; }
-    if (this.isConnected) this.timer = setTimeout(() => this.#load(), this.jobs?.some(job => ACTIVE.includes(job.status)) ? 3000 : 30000);
+    if (this.isConnected) this.timer = setTimeout(() => this.#load(), this.jobs?.some(job => ACTIVE.includes(job.status)) ? 3000 : this.jobs?.some(isCopying) ? 10000 : 30000);
   }
   #running(job) {
     const { percent, remainingMs } = job.progress, checking = !job.confirmedAt;

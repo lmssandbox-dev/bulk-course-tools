@@ -240,11 +240,12 @@ function createUpdateJobs({ client, copyClient, courseCodes, can, now = Date.now
         COMPLETE_WITH_ERRORS: { status: 'uncertain', message: 'Brightspace finished the copy with errors. Look at the course in Brightspace.' } };
       const ask = async ({ index, part }) => {
         let status;
+        part.result.askedAt = now();
         try { status = await copyClient.check(job.tasks[index].orgUnitId, part.result.jobToken); } catch (error) { if (error.persistenceFailure) throw error; return; } // asked again later
         if (ended[status]) await record(index, part, { ...ended[status], jobToken: part.result.jobToken });
       };
       // Brightspace copies in the background, so the job ends with 'copiesInProcess' (see ../copy-check.js).
-      if (checking) await runCheck(job, copying(), { pool, workers: WORKERS, now, renew, ask: async (item, counted) => { await ask(item); counted(); await save(job, { tasks: [] }); } });
+      if (checking) await runCheck(job, copying(), { askedAt: ({ part }) => part.result.askedAt, pool, workers: WORKERS, now, renew, ask: async (item, counted) => { await ask(item); counted(); await save(job, { tasks: [item.index] }); } });
 
       const cancelled = await isCancelled(true);
       if (cancelled) { job.cancelRequestedAt ??= now(); job.message = 'Cancelled. Offerings that were already updated keep their new values.'; }

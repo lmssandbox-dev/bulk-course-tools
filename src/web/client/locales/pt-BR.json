@@ -795,5 +795,6 @@
   "Being copied": "Em cópia",
   "The offering was created, but the copy of its content is not in the records of Brightspace yet. See Copy Course History in Brightspace.": "A oferta foi criada, mas a cópia do conteúdo ainda não está nos registros do Brightspace. Consulte o histórico de cópias no Brightspace.",
   "Brightspace copies in the background, so a replica can be active before its content is complete. Use Check copies now to follow it.": "O Brightspace copia em segundo plano, então uma réplica pode estar ativa antes de o conteúdo estar completo. Use Verificar as cópias agora para acompanhar.",
-  "Brightspace is copying into {0} of {1} replicas": "O Brightspace está copiando para {0} de {1} réplicas"
+  "Brightspace is copying into {0} of {1} replicas": "O Brightspace está copiando para {0} de {1} réplicas",
+  "This page updates by itself.": "Esta página se atualiza sozinha."
 }

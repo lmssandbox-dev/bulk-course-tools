@@ -4,7 +4,7 @@
 // source course, and asks how the copy of that content ended.
 
 const { atLeast } = require('../../api/client');
-const { isChecking, checkCounts, checkAction } = require('../copy-check');
+const { isChecking, checkCounts, checkAction, autoCheck } = require('../copy-check');
 const { DEFAULT_ZONE } = require('../../shared/time-zone');
 const { createReofferClient } = require('./client');
 const { createReofferJobs, HEADERS, isCopying } = require('./jobs');
@@ -12,6 +12,7 @@ const { createReofferJobs, HEADERS, isCopying } = require('./jobs');
 module.exports = function createCourseReoffer({ api, courseCodes }) {
   const { client, http, oauth, lpRoot, leRoot, lpVersion } = api;
   const enabled = () => atLeast(lpVersion, '1.60') && atLeast(new URL(leRoot).pathname.split('/').at(-1), '1.97') && ['organizations:organization:read', 'orgunits:sourcecourses:write'].every(api.can);
+  const checkCopies = checkAction({ enabled, open: job => job.tasks.filter(task => isCopying(task.result)).length });
   return {
     id: 'course-reoffer', view: require('./view'), csvHeaders: HEADERS, options: { defaultTimeZone: DEFAULT_ZONE }, confirmation: 'confirmReoffer', enabled,
     jobs: createReofferJobs({ client: createReofferClient({ api: client, http, oauth, lpRoot, leRoot, lpVersion }), courseCodes }),
@@ -24,6 +25,6 @@ module.exports = function createCourseReoffer({ api, courseCodes }) {
         total, processed: created + failed + uncertain + notAttempted, byStatus: { created: ready, failed: failed + copyProblems, uncertain, notAttempted, inProgress: copying },
       };
     },
-    actions: { 'check-copies': checkAction({ enabled, open: job => job.tasks.filter(task => isCopying(task.result)).length }) },
+    actions: { 'check-copies': checkCopies }, autoCheck: autoCheck(checkCopies),
   };
 };

@@ -157,7 +157,7 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
 
       if (job.operation === 'check') {
         const open = [...job.tasks.keys()].filter(index => isCopying(job.tasks[index].result));
-        await runCheck(job, open, { pool, workers: WORKERS, now, renew, ask: async (index, counted) => {
+        await runCheck(job, open, { askedAt: index => job.tasks[index].result.copy.askedAt, pool, workers: WORKERS, now, renew, ask: async (index, counted) => {
           const { SourceId, result } = job.tasks[index], since = result.sentAt - CLOCK_MARGIN_MS;
           let { status, copyId } = result.copy, message, log;
           try {
@@ -171,7 +171,7 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
           // The status says only that there were errors. Without the messages the outcome stays the same.
           if (COPY_MESSAGES[status]) try { log = await client.readLog(SourceId, result.CreatedOrgUnitId, copyId, since); } catch (error) { if (error.persistenceFailure) throw error; }
           counted();
-          await record(index, { ...result, copy: { status, copyId, message: COPY_MESSAGES[status] ?? message, ...log } });
+          await record(index, { ...result, copy: { status, copyId, askedAt: now(), message: COPY_MESSAGES[status] ?? message, ...log } });
         } });
         return finish();
       }
