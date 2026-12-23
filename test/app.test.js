@@ -15,16 +15,17 @@ const { HEADERS } = require('../src/tools/course-creator/jobs');
 
 const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const DEPLOY = 'SourceOrgUnitCode,ReplicaOrgUnitCode\n', COPY = 'OriginOrgUnitCode,DestinationOrgUnitCode\n', DATES = 'OrgUnitCode\n';
-const SCOPE = 'orgunits:sourcecourses:write organizations:organization:read manageCourses:deploy:manage orgunits:course:read,update dropbox:folders:read,write quizzing:quizzes:read,write discussions:topics:read,manage discussions:forums:read';
+const OFFERINGS = require('../src/tools/offering-creator/csv').HEADERS.join(',');
+const SCOPE = 'orgunits:course:create orgunits:coursetemplate:create orgunits:sourcecourses:write organizations:organization:read manageCourses:deploy:manage orgunits:course:read,update dropbox:folders:read,write quizzing:quizzes:read,write discussions:topics:read,manage discussions:forums:read';
 
 test('Bulk Course Tools', async t => {
   const database = await testDatabase(t, { schema: false }), port = await freePort(), tool = `http://127.0.0.1:${port}`;
   const platform = await startPlatform(t, { toolKeys: async () => (await fetch(`${tool}/d2l-api/jwks`)).json() });
 
   // ---- what this Brightspace holds ----
-  const units = { 10: ['T1', 4, 'Course Template'], 100: ['SRC', 2, 'Source Course'], 201: ['R1', 3, 'Course Offering'], 202: ['R2', 3, 'Course Offering'] };
+  const units = { 10: ['T1', 4, 'Course Template'], 100: ['SRC', 2, 'Source Course'], 201: ['R1', 3, 'Course Offering'], 202: ['R2', 3, 'Course Offering'], 300: ['SCI', 5, 'Department'], 301: ['2027-1', 6, 'Semester'] };
   const unit = id => units[id] && { Identifier: String(id), Code: units[id][0], Name: `Unit ${id}`, Type: { Id: units[id][1], Code: units[id][2] } };
-  const active = { 201: true, 202: true }, created = [];
+  const active = { 201: true, 202: true }, created = [], offered = [];
   const quiz = { QuizId: 7, Name: 'Final exam', StartDate: null, DueDate: null, EndDate: null, ...require('./fixtures/quiz-write.json'), };
   let copyStatus = 'PROCESSING', nextFailure = null;
   const lp = '/d2l/api/lp/1.60', le = '/d2l/api/le/1.97';
@@ -32,6 +33,9 @@ test('Bulk Course Tools', async t => {
   const api = createBrightspaceApi({ tokens: platform.tokens, routes: {
     [`GET ${lp}/orgstructure/`]: ({ query }) => ({ PagingInfo: { HasMoreItems: false }, Items: Object.keys(units).map(unit).filter(u => u.Code === query.get('exactOrgUnitCode')) }),
     [`POST ${lp}/sourceCourses/`]: ({ data }) => { if (nextFailure) { const httpError = nextFailure; nextFailure = null; return { httpError }; } created.push(data); const id = 900 + created.length; units[id] = [data.Code, 2, 'Source Course']; return { OrgUnitId: id }; },
+    [`GET ${lp}/orgstructure/{id}/parents/`]: () => [unit(300)],
+    [`POST ${lp}/coursetemplates/`]: ({ data }) => { units[800] = [data.Code, 4, 'Course Template']; return unit(800); },
+    [`POST ${lp}/courses/`]: ({ data }) => { const id = 810 + offered.push(data); units[id] = [data.Code, 3, 'Course Offering']; return unit(id); },
     [`GET ${lp}/courses/{id}`]: ({ params: [id] }) => course(id),
     [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => { active[id] = data.IsActive; return null; },
     [`POST ${lp}/sourceCourses/{id}/deploy`]: ({ data }) => { assert.ok(data.TargetCourseOfferingIds.every(id => active[id] === false)); return 77; },
@@ -96,7 +100,7 @@ test('Bulk Course Tools', async t => {
     assert.equal((await fetch(`${tool}/app/api/jobs`)).status, 401);
     assert.equal((await read('/context')).user.name, 'Ada Lovelace');
     assert.equal((await read('/copy-history')).url, `${new URL(API).origin}/d2l/le/conversion/copy/history/View?ou=6606`);
-    assert.deepEqual((await read('/tools')).tools.map(x => [x.id, x.enabled]), [['course-creator', true], ['course-copy', true], ['course-deployer', true], ['activity-dates', true]]);
+    assert.deepEqual((await read('/tools')).tools.map(x => [x.id, x.enabled]), [['course-creator', true], ['offering-creator', true], ['course-copy', true], ['course-deployer', true], ['activity-dates', true]]);
     assert.equal((await call('/nothing')).status, 404);
     assert.equal((await call('/d2l/lp/1.60/users/whoami')).status, 404); // no open door to the API
   });
@@ -170,6 +174,32 @@ test('Bulk Course Tools', async t => {
     assert.equal(api.calls.filter(c => c.method === 'POST' && c.data?.Code === 'PHY-1').length, 1);
   });
 
+  await t.test('Offering Creator: a new template first, then the offerings in it', async () => {
+    const { path, job } = await prepare('offering-creator', `${OFFERINGS}\nClass A,DAT-A,DAT,Data,SCI,2027-1,2027-02-01 08:00,2027-06-30 23:59,\nClass B,BIO-B,T1,Another name,SCI,,,,No\nClass C,R1,T1,,SCI,,,,`, { timeZone: 'America/Sao_Paulo' });
+    assert.equal(job.status, 'ready', JSON.stringify(job));
+    assert.deepEqual([job.timeZone, job.offeringSummary.total, job.templateSummary.total], ['America/Sao_Paulo', 2, 1]);
+    assert.deepEqual((await read(`${path}/results`)).counts, { templates: 1, ready: 2, warnings: 1, out: 1 });
+    assert.match((await read(`${path}/results?group=warnings`)).items[0].warnings[0], /Another name/);
+    assert.equal(offered.length, 0);
+    assert.equal((await send(`${path}/confirm`, { confirmCreation: true })).status, 202);
+    const done = await wait(path, ['completed', 'completedWithErrors']);
+    assert.equal(done.status, 'completed', JSON.stringify(done));
+    assert.deepEqual([done.progress.total, done.progress.counts.created], [2, 2]);
+    assert.deepEqual(offered.map(x => [x.Code, x.CourseTemplateId, x.SemesterId, x.StartDate, x.IsActive]).sort(), [['BIO-B', 10, null, null, false], ['DAT-A', 800, 301, '2027-02-01T11:00:00.000Z', true]]);
+    assert.deepEqual((await read(`${path}/results`)).counts, { templates: 1, done: 2, out: 1 });
+    assert.equal((await report(path)).length, 5);
+    assert.equal((await upload('offering-creator', `${OFFERINGS}\na,b,c,,d,,,,`, { timeZone: 'Mars' })).status, 400);
+  });
+
+  await t.test('a database from before this tool accepts it after a start', async () => {
+    await database.query("ALTER TABLE jobs_job DROP CONSTRAINT jobs_job_tool_check");
+    await database.query("ALTER TABLE jobs_job ADD CONSTRAINT jobs_job_tool_check CHECK (tool IN ('course-creator', 'course-copy', 'course-deployer', 'activity-dates')) NOT VALID");
+    await database.applySchema([require.resolve('../src/jobs/schema.sql')]);
+    const { rows: [{ definition }] } = await database.query("SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conname = 'jobs_job_tool_check'");
+    assert.match(definition, /offering-creator/);
+    await database.applySchema([require.resolve('../src/jobs/schema.sql')]); // and again, as at every start
+  });
+
   await t.test('Course Deployer: deactivate, deploy, activate, then check the copy', async () => {
     const { path, job } = await prepare('course-deployer', `${DEPLOY}SRC,R1\nSRC,R2\nSRC,NOPE`);
     assert.equal(job.status, 'ready');
@@ -224,10 +254,10 @@ test('Bulk Course Tools', async t => {
 
   await t.test('jobs of all tools in one list; other people see none of them', async () => {
     const mine = await read('/jobs?limit=2');
-    assert.equal(mine.total, 6);
+    assert.equal(mine.total, 7);
     assert.equal(mine.jobs.length, 2);
     assert.equal((await read('/jobs?tool=course-creator')).total, 3);
-    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 4);
+    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 5);
     const other = await platform.launch(tool, { sub: 'user-2' }), { id } = mine.jobs[0];
     assert.equal((await (await call('/jobs', { as: other.ltik })).json()).total, 0);
     for (const path of ['', '/items/tasks', '/results', '/retry', '/report']) assert.equal((await call(`/tools/activity-dates/jobs/${id}${path}`, { as: other.ltik })).status, 404);
@@ -240,6 +270,7 @@ test('Bulk Course Tools', async t => {
     const pad = 'x'.repeat(440), rows = make => Array.from({ length: 10000 }, (_, i) => make(i)).join('\n');
     const files = {
       'course-creator': `${HEADERS.join(',')}\n${rows(i => `N${i}${pad},LARGE-${i},T1`)}`,
+      'offering-creator': `${OFFERINGS}\n${rows(i => `N${i}${pad},LARGE-${i},T1,,SCI,,,,`)}`,
       'course-copy': COPY + rows(i => `A,${pad}${i}`),
       'course-deployer': DEPLOY + rows(i => `A,${pad}${i}`),
       'activity-dates': DATES + rows(i => `${pad}${i}`),

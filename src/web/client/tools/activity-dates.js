@@ -1,10 +1,10 @@
 import { html, nothing } from 'lit';
 import { count, dateTime, number, serverText, t } from '../i18n.js';
-import { Page } from '../parts.js';
+import { Page, timeZoneSelect } from '../parts.js';
 import { lineStatus } from '../states.js';
 
 const TYPES = { assignment: 'Assignments', quiz: 'Quizzes', discussionTopic: 'Discussion topics' }, ONE = { assignment: 'Assignment', quiz: 'Quiz', discussionTopic: 'Discussion topic' };
-const DATES = [['start', 'Start'], ['due', 'Due'], ['end', 'End']], ZONES = ['America/Sao_Paulo', 'UTC', ...Intl.supportedValuesOf('timeZone').filter(zone => !['America/Sao_Paulo', 'UTC'].includes(zone))];
+const DATES = [['start', 'Start'], ['due', 'Due'], ['end', 'End']];
 let nextRule = 1;
 const newRule = () => ({ id: `rule-${nextRule++}`, method: 'startsWith', pattern: '', start: '', due: '', end: '' });
 
@@ -45,7 +45,7 @@ class DatesSettings extends Page {
           <d2l-input-radio label=${t('Different dates by activity title')} value="rules"></d2l-input-radio>
         </d2l-input-radio-group>
         <d2l-input-checkbox-group label=${t('Activities to change')}>${Object.entries(TYPES).map(([id, name]) => html`<d2l-input-checkbox label=${t(name)} data-type=${id} checked></d2l-input-checkbox>`)}</d2l-input-checkbox-group>
-        <label class="field"><span class="d2l-input-label">${t('Time zone')}</span><select class="d2l-input-select" @change=${event => { this.zone = event.target.value; }}>${ZONES.map(zone => html`<option value=${zone} ?selected=${zone === this.zone}>${zone.replaceAll('_', ' ')}</option>`)}</select></label>
+        ${timeZoneSelect(this.zone, zone => { this.zone = zone; })}
       </div>
       ${this.mode === 'uniform' ? html`<div class="box">${this.#dates(this.dates)}</div>` : html`
         ${this.rules.map((rule, index) => this.#rule(rule, index))}

@@ -14,6 +14,7 @@ const { id } = require('../shared/id');
 // The lowest version each tool needs. The API health page compares them with the configured ones.
 const MINIMUMS = {
   lp: [
+    { minimum: '1.59', endpointId: 'lp-course-offering-create', tool: 'Offering Creator' },
     { minimum: '1.53', endpointId: 'lp-source-course-deploy', tool: 'Course Deployer' },
     { minimum: '1.60', endpointId: 'lp-source-course-create', tool: 'Course Creator' },
   ],

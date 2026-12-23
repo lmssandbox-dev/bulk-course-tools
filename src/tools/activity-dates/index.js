@@ -11,7 +11,7 @@ const { createActivityWriter } = require('./writers');
 const { HEADERS } = require('./csv');
 const { createDatesJobs } = require('./jobs');
 const { ACTIVITY_TYPES, MATCH_METHODS } = require('./scheduling-rules');
-const { DEFAULT_ZONE } = require('./time-zone');
+const { DEFAULT_ZONE } = require('../../shared/time-zone');
 
 const SCOPES = { assignment: 'dropbox:folders:write', quiz: 'quizzing:quizzes:write', discussionTopic: 'discussions:topics:manage' };
 

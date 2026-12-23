@@ -8,6 +8,7 @@ const translations = require('./headings.json');
 
 const REPORTS = {
   'course-creator': require('./course-creator'),
+  'offering-creator': require('./offering-creator'),
   'course-copy': require('./course-copy'),
   'course-deployer': require('./course-deployer'),
   'activity-dates': require('./activity-dates'),

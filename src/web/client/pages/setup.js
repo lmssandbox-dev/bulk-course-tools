@@ -42,7 +42,7 @@ class Setup extends Page {
     } catch (error) { this.error = serverText(error.message); this.sending = false; await this.updateComplete; this.querySelector('.problem')?.scrollIntoView({ block: 'center' }); }
   }
   render() {
-    const { tool } = this;
+    const { tool } = this, settings = html`<div data-settings>${tool.settings?.() ?? nothing}</div>`;
     return html`
       ${header({ crumbs: [[t(tool.name)]], title: t(tool.name), text: t(tool.intro), actions: html`<d2l-button-subtle text=${t('How this works')} icon="tier1:help" @click=${() => this.confirm('help')}></d2l-button-subtle>` })}
       ${steps(tool.steps, 0)}
@@ -54,11 +54,12 @@ class Setup extends Page {
             <d2l-button-icon icon="tier1:delete" text=${t('Remove {0}', this.file.name)} @click=${() => { this.file = null; }}></d2l-button-icon></div>` : nothing}
           ${this.rows > MAX_ROWS && this.file ? alert('warning', t('A file can have at most 10,000 rows.')) : nothing}
           <p class="d2l-body-small">${t('UTF-8 CSV, up to 10,000 rows and 5 MB.')}</p>
+          ${tool.settingsBesideColumns ? settings : nothing}
         </div>
         <div class="stack"><div class="between"><h2 class="d2l-heading-3">${t('Columns in the file')}</h2><d2l-button-subtle text=${t('Download template')} icon="tier1:download" @click=${() => save(new Blob([`\uFEFF${this.server.csvHeaders.join(',')}\r\n`], { type: 'text/csv' }), `${tool.id}-template.csv`)}></d2l-button-subtle></div>
-          ${table([{ title: t('Column'), width: 46, cell: ([name]) => name }, { title: t('What to enter'), width: 54, cell: ([, text]) => t(text) }], tool.columns)}</div>
+          ${table([{ title: t('Column'), width: 46, cell: ([name]) => name }, { title: t('What to enter'), width: 54, cell: ([, text, required]) => html`${required ? html`<strong>${t('Required.')}</strong> ` : nothing}${t(text)}` }], tool.columns)}</div>
       </div>
-      <div data-settings>${tool.settings?.() ?? nothing}</div>
+      ${tool.settingsBesideColumns ? nothing : settings}
       ${this.error ? html`<div class="problem" role="alert">${alert('critical', this.error)}</div>` : nothing}
       <d2l-floating-buttons><div class="row"><d2l-button primary ?disabled=${this.sending || !this.server.enabled} @click=${this.#send}>${this.sending ? t('Uploading…') : t(tool.checkButton)}</d2l-button><a class="button" href="#/">${t('Cancel')}</a></div></d2l-floating-buttons>
       <d2l-dialog id="help" title-text=${t('How this works')}><ul>${tool.help.map(text => html`<li>${t(text)}</li>`)}</ul><d2l-button slot="footer" primary data-dialog-action>${t('Close')}</d2l-button></d2l-dialog>`;

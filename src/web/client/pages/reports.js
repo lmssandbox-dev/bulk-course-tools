@@ -1,4 +1,4 @@
-// Every job of the four tools, and the health of the Brightspace API.
+// Every job of all tools, and the health of the Brightspace API.
 import { html, nothing } from 'lit';
 import { download, get, post } from '../api.js';
 import { dateTime, language, t } from '../i18n.js';
@@ -46,7 +46,7 @@ class Reports extends Page {
       <div><d2l-button ?disabled=${this.checking} @click=${this.#check}>${this.checking ? t('Checking') : t('Check now')}</d2l-button></div>`;
   }
   render() {
-    return html`${header({ crumbs: [[t('Reports')]], title: t('Reports'), text: t('Every job from the four tools, newest first.') })}
+    return html`${header({ crumbs: [[t('Reports')]], title: t('Reports'), text: t('Every job from all tools, newest first.') })}
       ${this.error ? alert('critical', t(this.error.message)) : nothing}
       ${tabs(t('Reports'), [{ id: 'jobs', text: t('Jobs'), content: () => this.#jobs() }, { id: 'health', text: t('Brightspace API health'), content: () => this.#health() }], this.tab, tab => this.#open(tab))}`;
   }

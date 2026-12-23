@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {localDateToUtc,validateZone}=require('../../src/tools/activity-dates/time-zone');
+const {localDateToUtc,validateZone}=require('../../src/shared/time-zone');
 test('converts named zones with seasonal and fractional offsets',()=>{
  for(const [local,zone,expected] of [
  ['2027-01-15T09:00','America/Sao_Paulo','2027-01-15T12:00:00.000Z'],

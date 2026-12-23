@@ -1,12 +1,13 @@
 'use strict';
 
-// The four tools. Adding one means a folder here and a line below (plus its id in src/jobs/schema.sql).
+// The five tools. Adding one means a folder here and a line below (plus its id in src/jobs/schema.sql and a report in src/reports).
 //
 // A tool is { id, csvHeaders, confirmation, enabled(), canConfirm(job), counts(job), actions, jobs },
 // where `jobs` is what the job engine runs (see src/jobs/engine.js).
 
 const FACTORIES = [
   require('./course-creator'),
+  require('./offering-creator'),
   require('./course-copy'),
   require('./course-deployer'),
   require('./activity-dates'),
