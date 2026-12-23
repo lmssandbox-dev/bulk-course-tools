@@ -13,8 +13,10 @@ const WORKERS = 8, CONFIRM_WITHIN_MS = 30 * 60 * 1000;
 const MAX_PROBLEMS = 5; // refusals for lack of permission and unclear answers, before a step stops
 
 const typeOf = unit => String(unit.Type.Code ?? '').replace(/[^a-z]/gi, '').toLowerCase();
-// Sites give the units above a template other names (faculty, school), so any other type is accepted.
-const NOT_A_DEPARTMENT = ['organization', 'coursetemplate', 'courseoffering', 'sourcecourse', 'semester', 'section', 'group'];
+// Each site chooses which type is its department and which is its semester, and can use types of its
+// own ("Faculty", "Período"). So a unit is refused only when its type is known to be something else.
+const COURSES = ['organization', 'coursetemplate', 'courseoffering', 'sourcecourse', 'section', 'group'];
+const NOT_A_DEPARTMENT = [...COURSES, 'semester'], NOT_A_SEMESTER = [...COURSES, 'department'];
 const plain = name => name.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
 
 // Sent, and without an answer so far.
@@ -49,7 +51,7 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
     row.department = row.semester = null;
     if (row.semesterCode) {
       const semester = only(units.all(row.semesterCode), row.semesterCode, 'Semester');
-      if (typeOf(semester) !== 'semester') throw new Error(`Code ${row.semesterCode} is not a semester.`);
+      if (NOT_A_SEMESTER.includes(typeOf(semester))) throw new Error(`Code ${row.semesterCode} is not a semester.`);
       row.semester = brief(semester);
     }
     if (units.all(row.code).length) throw new Error('This offering code already exists in Brightspace. The existing course is not changed.');
