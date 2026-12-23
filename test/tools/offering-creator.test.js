@@ -59,10 +59,10 @@ test('dates are read in the chosen time zone', async () => {
 
 test('every row that cannot be created is left out with its reason', async () => {
   const cases = [
-    [{ OfferingName: '' }, /required/], [{ DepartmentCode: '' }, /required/], [{ TemplateCode: '' }, /required/],
+    [{ OfferingName: '' }, /required/], [{ TemplateCode: '' }, /required/],
     [{ OfferingCode: 'OLD' }, /already exists/], [{ OfferingCode: 'A/B:C' }, /at most 50 characters/], [{ OfferingCode: 'x'.repeat(51) }, /at most 50/],
     [{ DepartmentCode: 'NOPE' }, /^Department NOPE was not found/], [{ DepartmentCode: 'OLD' }, /OLD is not a department/], [{ SemesterCode: '2027-9' }, /^Semester 2027-9 was not found/], [{ SemesterCode: 'SCI' }, /SCI is not a semester/],
-    [{ TemplateCode: 'OLD' }, /not a course template/], [{ TemplateCode: 'TPL' }, /TPL does not exist, and the row has no template name/], [{ TemplateCode: 'T#1', TemplateName: 'T' }, /TemplateCode can have/],
+    [{ TemplateCode: 'OLD' }, /not a course template/], [{ TemplateCode: 'TPL' }, /TPL does not exist, and the row has no template name/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: '' }, /TPL does not exist, and the row has no department code/], [{ TemplateCode: 'T#1', TemplateName: 'T' }, /TemplateCode can have/],
     [{ StartDate: '01/02/2027' }, /StartDate "01\/02\/2027" is not in the right format/], [{ StartDate: '2027-02-01' }, /right format/], [{ EndDate: '2027-02-30 08:00' }, /EndDate .* exists/], [{ StartDate: '2027-02-01 24:00' }, /exists/],
     [{ StartDate: '2027-02-02 08:00', EndDate: '2027-02-02 08:00' }, /after the start/], [{ Active: 'maybe' }, /Yes, No or empty/],
     [{ OfferingCode: 'TWICE' }, /more than one row/], [{ OfferingCode: 'TWICE' }, /more than one row/], [{ TemplateCode: 'DOWN' }, /DOWN \(HTTP 500\)/], [{ TemplateCode: 'TT' }, /TT belongs to 2/],
@@ -98,6 +98,17 @@ test('another name or department of an existing template is a warning, not a ref
   assert.deepEqual(job.rows.map(row => row.warnings), [['The file says "Botany". The template keeps its name.'], ['The file says department HUM, but the template is in SCI. It stays there.'], ['Brightspace did not say in which department this template is.'], []]);
   assert.equal(job.offeringSummary.total, 4);
   assert.deepEqual(view(job, { finished: false }).map(x => [x.group, x.also]), [['ready', 'warnings'], ['ready', 'warnings'], ['ready', 'warnings'], ['ready', undefined]]);
+});
+
+test('the department can be empty when the template exists', async () => {
+  const asked = [], s = setup({ client: { parents: async id => { asked.push(id); return [{ id: '50', code: 'SCI', name: 'Science' }]; } } });
+  const job = await s.confirmed([{ DepartmentCode: '' }, { TemplateCode: 'MAT' }]);
+  assert.deepEqual(job.rows.map(row => [row.status, row.department?.id, row.warnings]), [['eligible', undefined, []], ['eligible', '50', []]]);
+  assert.deepEqual(asked, ['11']); // nothing to compare for the first row
+  await s.jobs.execute(job);
+  assert.deepEqual(s.sent.sort(), ['offering NEW-1 in 10', 'offering NEW-2 in 11']);
+  assert.equal(buildReport(job, { language: 'en' }).csv.split('\r\n').length, 3);
+  assert.equal(view(job, { finished: true }).length, 2);
 });
 
 test('when a template fails, its offerings are not started and the others go on', async () => {

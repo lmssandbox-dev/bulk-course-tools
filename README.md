@@ -62,7 +62,8 @@ on how fast Brightspace answers.
 | In the file | What happens |
 |---|---|
 | Template code exists | The offering is created in that template. Another name or department in the row is only a warning |
-| Template code does not exist | The template is created first, in the department of the row. The row needs `TemplateName` |
+| Template code does not exist | The template is created first, in the department of the row. The row needs `TemplateName` and `DepartmentCode` |
+| `DepartmentCode` filled in | It must exist, also when the template does |
 | Offering code exists | The row is left out, and the existing course is not changed |
 | `SemesterCode`, `StartDate`, `EndDate` empty | No semester, no date |
 | `Active` empty | The offering is active |

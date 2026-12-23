@@ -46,10 +46,12 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
 
   function check(row, units, newCodes) {
     checkNewCode('OfferingCode', row.code);
-    const department = only(units.all(row.departmentCode), row.departmentCode, 'Department');
-    if (NOT_A_DEPARTMENT.includes(typeOf(department))) throw new Error(`Code ${row.departmentCode} is not a department.`);
-    row.department = brief(department);
-    row.semester = null;
+    row.department = row.semester = null;
+    if (row.departmentCode) {
+      const department = only(units.all(row.departmentCode), row.departmentCode, 'Department');
+      if (NOT_A_DEPARTMENT.includes(typeOf(department))) throw new Error(`Code ${row.departmentCode} is not a department.`);
+      row.department = brief(department);
+    }
     if (row.semesterCode) {
       const semester = only(units.all(row.semesterCode), row.semesterCode, 'Semester');
       if (typeOf(semester) !== 'semester') throw new Error(`Code ${row.semesterCode} is not a semester.`);
@@ -64,6 +66,7 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
       return;
     }
     if (!row.templateName) throw new Error(`Template ${row.templateCode} does not exist, and the row has no template name. Correct the code, or add a name to create the template.`);
+    if (!row.department) throw new Error(`Template ${row.templateCode} does not exist, and the row has no department code. Correct the code, or add a department to create the template in.`);
     checkNewCode('TemplateCode', row.templateCode);
     row.template = { id: null, code: row.templateCode, name: row.templateName };
     newCodes.set(row.templateCode, [...(newCodes.get(row.templateCode) ?? []), row]);
@@ -79,7 +82,7 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
 
   // Warns when an existing template is in another department than the row says.
   async function checkDepartments(job, rows, { check: stillWanted, saveProgress }) {
-    const byTemplate = Map.groupBy(rows.filter(row => row.template.id), row => row.template.id);
+    const byTemplate = Map.groupBy(rows.filter(row => row.template.id && row.department), row => row.template.id);
     let processed = 0, savedAt = now();
     const progress = () => { job.progress = { phase: 'templates', processed, total: byTemplate.size }; job.step2ProgressAt = now(); return saveProgress({ progress: job.progress, step2StartedAt: job.step2StartedAt, step2ProgressAt: job.step2ProgressAt }); };
     if (byTemplate.size) await progress();

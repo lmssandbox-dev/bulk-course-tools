@@ -26,7 +26,7 @@ const ADVICE = [
 ];
 function advice(line) {
   // These say what to do themselves.
-  if (/no template name|Use the same|Use two different|look up|did not answer|incomplete answer|required|can have at most|must be Yes/.test(line.detail)) return '';
+  if (/no template name|no department code|Use the same|Use two different|look up|did not answer|incomplete answer|required|can have at most|must be Yes/.test(line.detail)) return '';
   const found = ADVICE.find(([words]) => words.test(line.detail));
   return found ? t(found[1]) : line.status === 'invalid' ? t('Correct the row and upload the file again.') : '';
 }
@@ -54,7 +54,7 @@ export default {
   steps: ['Upload file', 'Check rows', 'Create offerings'], fileLabel: 'Course offering list, CSV file', checkButton: 'Check rows',
   columns: [
     ['OfferingName', 'Name of the new offering', true], ['OfferingCode', 'A code no other course uses', true], ['TemplateCode', 'The template to create the offering in. If the code does not exist, the template is created.', true],
-    ['TemplateName', 'Needed only when the template does not exist yet'], ['DepartmentCode', 'An existing department. New templates are created in it.', true], ['SemesterCode', 'Optional. An existing semester.'],
+    ['TemplateName', 'Needed only when the template does not exist yet'], ['DepartmentCode', 'Needed only when the template does not exist yet. An existing department to create it in.'], ['SemesterCode', 'Optional. An existing semester.'],
     ['StartDate', 'Optional. Write it as yyyy-mm-dd hh:mm, such as 2027-02-01 08:00.'], ['EndDate', 'Optional. Same format, such as 2027-06-30 23:59. It must be after the start date.'], ['Active', 'Optional. Yes or No. Empty means Yes.'],
   ],
   help: ['The file is checked first. You see which rows are ready, which templates are new and which rows are left out.', 'The template code alone decides where an offering goes. If the name in the file is different, you get a warning and the template keeps its name.',
