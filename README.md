@@ -207,5 +207,7 @@ and no tool works until both agree.
 
 `core:*:*` is [D2L's fallback](https://docs.valence.desire2learn.com/basic/oauth2.html) for routes
 that have no scope of their own yet, such as course copy and the copy logs. The service user also
-needs the matching permissions in Brightspace. All routes the app uses are in
+needs the matching permissions in Brightspace. To change semesters, its role needs *Can Create and Edit Org
+Units* (under Org Unit Editor) at the Organization level: without it, Brightspace refuses the change with
+HTTP 403. All routes the app uses are in
 [docs/brightspace-api-endpoints.md](docs/brightspace-api-endpoints.md).
