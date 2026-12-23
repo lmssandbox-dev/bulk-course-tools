@@ -37,14 +37,26 @@ function create({csv,timeZone=DEFAULT_ZONE,scheduleMode='uniform',activityTypes=
   return {...settings,rows:parseCourseCsv(csv)};
 }
 
-function createDatesJobs({courses,discovery,writers,writeEnabled,now=Date.now}){
+function createDatesJobs({courseCodes,discovery,writers,writeEnabled,now=Date.now}){
   async function plan(job,{save,saveProgress,check}) {
     const segmentStartedAt=now();
     job.step2ElapsedMs=Number(job.step2ElapsedMs)||0;job.step2StartedAt=segmentStartedAt;job.step2ProgressAt=segmentStartedAt;job.step2CourseProgressAt=segmentStartedAt;
-    const resolving=job.rows.some(row=>row.status==='pending');
-    job.progress={phase:resolving?'Resolving courses':'Discovering activities',processed:resolving?job.rows.filter(row=>row.status!=='pending').length:job.courses.filter(course=>course.status!=='pending').length,total:resolving?job.rows.length:job.courses.length};
-    job.step2SampleAt=segmentStartedAt;job.step2SampleProcessed=job.progress.processed;job.step2SamplePhase=job.progress.phase;job.step2SampleCount=0;
-    let lastPersistAt=segmentStartedAt,progressFailure=null,persisting=null;
+    // Codes first; a preview that was interrupted after them goes on with the activities.
+    const pending=job.rows.filter(row=>row.status==='pending');
+    if(pending.length){
+      const found=await courseCodes.find(job,'step2',pending.map(row=>row.orgUnitCode),{check,saveProgress});
+      for(const row of pending)try{
+        const {Identifier:orgUnitId,Name:name}=found.one(row.orgUnitCode);
+        row.resolvedId=orgUnitId;row.status='valid';job.courses.push({orgUnitId,name,code:row.orgUnitCode,row:row.row,status:'pending'});
+      }catch(error){row.status='invalid';row.message=error.message;}
+      job.courseTotal=job.courses.length;
+    }
+    let discovered=job.courses.filter(c=>c.status!=='pending').length;
+    let discoveredActivities=job.courses.reduce((sum,course)=>sum+(Number(course.coverage?.discovered)||0),0);
+    job.progress={phase:'activities',processed:discovered,total:job.courses.length,activities:discoveredActivities};
+    job.step2SampleAt=now();job.step2SampleProcessed=discovered;job.step2SamplePhase='activities';job.step2SampleCount=0;job.step2RatePerMs=0;
+    await save(job);
+    let lastPersistAt=now(),progressFailure=null,persisting=null;
     const persistProgress=force=>{
       if(persisting||(!force&&now()-lastPersistAt<PROGRESS_PERSIST_MS))return persisting||Promise.resolve();
       const time=now(),phase=job.progress.phase,processed=Number(job.progress.processed)||0,samePhase=phase===job.step2SamplePhase,advanced=processed>job.step2SampleProcessed;
@@ -59,30 +71,8 @@ function createDatesJobs({courses,discovery,writers,writeEnabled,now=Date.now}){
     const progressTimer=setInterval(()=>{persistProgress(false).catch(()=>{});},1000);progressTimer.unref?.();
     const checkCancelled=async()=>{if(progressFailure)throw progressFailure;await check();};
     try {
-    const resolved=new Map(job.courses.map(c=>[c.orgUnitId,c.row])),resolutionCache=new Map();
-    await checkCancelled();
-    const codeSession=await courses.prepare?.(job.rows.filter(r=>r.status==='pending'),checkCancelled);
-    await checkCancelled();
     const previewed=new Set(job.tasks.map(t=>`${t.orgUnitId}:${t.activity.type}:${t.activity.id}:${t.activity.parentId||''}`));
-    let resolvedRows=job.rows.filter(r=>r.status!=='pending').length;
-    await pool(job.rows.filter(r=>r.status==='pending'),8,async row=>{
-      try {
-        const course=await courses.resolve(row,{cache:resolutionCache,resolver:codeSession,check:checkCancelled});
-        row.resolvedId=course.orgUnitId;
-        if(resolved.has(course.orgUnitId)){row.status='duplicate';row.duplicateOf=resolved.get(course.orgUnitId);row.message='Same resolved course; processed once.';}
-        else {
-        resolved.set(course.orgUnitId,row.row);row.status='valid';job.courses.push({...course,row:row.row,status:'pending'});}
-      } catch(e) {if(e.code==='JOB_CANCELLED'||e.persistenceFailure)throw e;row.status='invalid';row.resolutionCode=['CODE_NOT_FOUND','CODE_NOT_UNIQUE','CODE_STATUS_UNKNOWN','ID_CODE_MISMATCH','LIVE_LOOKUP_FAILED','LIVE_LOOKUP_INCOMPLETE'].includes(e.code)?e.code:null;row.resolutionMessage=row.resolutionCode==='ID_CODE_MISMATCH'?'ID and code identify different org units.':row.resolutionCode==='CODE_NOT_FOUND'?'No live organizational unit matched this exact code.':row.resolutionCode==='CODE_NOT_UNIQUE'?'Multiple live organizational units matched this exact code.':row.resolutionCode==='CODE_STATUS_UNKNOWN'?'Known deleted, recycled, or unresolved lifecycle evidence prevents this code from being used.':row.resolutionCode==='LIVE_LOOKUP_FAILED'?`Brightspace live code verification failed${Number.isInteger(e.status)?` (HTTP ${e.status})`:''}.`:row.resolutionCode==='LIVE_LOOKUP_INCOMPLETE'?'Brightspace live code verification returned incomplete or malformed results.':null;row.message=e.code==='ID_CODE_MISMATCH'?'ID and code identify different org units.':e.status ? `Course unavailable or inaccessible (HTTP ${e.status}).` : 'Course could not be resolved uniquely as an accessible Course Offering or Source Course. Check its identifier and LP API configuration.';}
-      job.progress={phase:'Resolving courses',processed:++resolvedRows,total:job.rows.length};
-    },async()=>{await checkCancelled();return true;});
-    await checkCancelled();
-    job.courses.sort((a,b)=>a.row-b.row);
-    job.courseTotal=job.courses.length;
-    await save(job);
-    job.step2SampleAt=now();job.step2SampleProcessed=job.courses.filter(c=>c.status!=='pending').length;job.step2SamplePhase='Discovering activities';job.step2SampleCount=0;job.step2RatePerMs=0;
-    let reserved=job.tasks.length, discovered=job.courses.filter(c=>c.status!=='pending').length;
-    let discoveredActivities=job.courses.reduce((sum,course)=>sum+(Number(course.coverage?.discovered)||0),0);
-    job.progress={phase:'Discovering activities',processed:discovered,total:job.courses.length,activities:discoveredActivities};
+    let reserved=job.tasks.length;
     let discoveryCheckpoint=0;
     const discoveryCourses=job.courses.filter(c=>c.status==='pending'),courseIndex=new Map(job.courses.map((course,index)=>[course,index]));
     // Tasks are only ever appended here, so a checkpoint writes the course and the new tasks.
@@ -131,7 +121,7 @@ function createDatesJobs({courses,discovery,writers,writeEnabled,now=Date.now}){
         course.coverage=courseCoverage;
         course.status=course.previewInvalid?'invalid':'valid';
       } catch(error) {if(checkpointFailure)throw checkpointFailure;if(error.code==='JOB_CANCELLED'||error.persistenceFailure)throw error;course.status='invalid';course.message='Discovery failed, was incomplete, or exceeded the 250,000-activity limit.';}
-      job.progress={phase:'Discovering activities',processed:++discovered,total:job.courses.length,activities:discoveredActivities};
+      job.progress={phase:'activities',processed:++discovered,total:job.courses.length,activities:discoveredActivities};
       await checkpoint(course);
     },async()=>{await checkCancelled();return true;});
     await checkCancelled();
@@ -161,7 +151,8 @@ function createDatesJobs({courses,discovery,writers,writeEnabled,now=Date.now}){
     let stop=Boolean(job.systemicFailure),processed=job.tasks.filter(t=>t.result&&t.result.status!=='running'&&t.result.status!=='pending').length;
     const groups=new Map();
     job.tasks.forEach((task,taskIndex)=>{if(!groups.has(task.orgUnitId))groups.set(task.orgUnitId,[]);groups.get(task.orgUnitId).push({task,taskIndex});});
-    await pool([...groups.values()],6,async (group,index,stopped)=>{
+    // More courses than request slots (8), so that none stays free while another course is being saved.
+    await pool([...groups.values()],12,async (group,index,stopped)=>{
      for(const {task,taskIndex} of group){
       if(stopped()||unsafe)return;
       const cancelling=await cancellationRequested();

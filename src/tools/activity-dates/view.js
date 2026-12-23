@@ -1,19 +1,21 @@
 'use strict';
 
+const { HEADERS } = require('./csv');
+
 const DONE = ['updated', 'unchanged'];
 
 // One line per activity, plus the CSV rows and courses that were left out, ordered by course.
 // See src/jobs/results.js for the groups.
 module.exports = {
-  headers: ['OrgUnitId', 'OrgUnitCode'],
+  headers: HEADERS,
   view(job, { finished }) {
     const courses = new Map(job.courses.map(course => [course.orgUnitId, course])), rules = new Map((job.rules ?? []).map(rule => [rule.id, rule.label])), rows = new Map(job.rows.map(row => [row.row, row]));
-    const inputOf = row => [row?.orgUnitId, row?.orgUnitCode];
+    const inputOf = row => [row?.orgUnitCode];
     const lines = [];
     for (const row of job.rows) {
       const course = courses.get(row.resolvedId), broken = row.status === 'valid' && course?.status === 'invalid';
       if (row.status !== 'invalid' && row.status !== 'duplicate' && !broken) continue;
-      lines.push({ row: row.row, course: { id: row.resolvedId ?? row.orgUnitId, code: course?.code ?? row.orgUnitCode, name: course?.name }, status: broken ? 'invalid' : row.status, detail: row.resolutionMessage || row.message || course?.message || '', group: 'out', retry: row.status !== 'duplicate', input: inputOf(row) });
+      lines.push({ row: row.row, course: { id: row.resolvedId, code: course?.code ?? row.orgUnitCode, name: course?.name }, status: broken ? 'invalid' : row.status, detail: row.message || course?.message || '', group: 'out', retry: row.status !== 'duplicate', input: inputOf(row) });
     }
     const totals = new Map();
     for (const task of job.tasks) {

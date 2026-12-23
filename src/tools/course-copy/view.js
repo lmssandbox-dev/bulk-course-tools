@@ -13,7 +13,7 @@ module.exports = {
       const line = {
         row: row.row, origin: { id: row.originId, code: row.originCode, name: row.originName }, destination: { id: row.destinationId, code: row.destinationCode, name: row.destinationName },
         status: row.status, detail: row.message ?? '', group: row.status === 'valid' ? 'ready' : 'out', retry: row.status === 'invalid',
-        input: [row.originId, row.originCode, row.destinationId, row.destinationCode],
+        input: [row.originCode, row.destinationCode],
       };
       if (!job.confirmedAt || row.status !== 'valid') return line;
       if (!result || (result.submissionIntent && !finished)) return finished ? { ...line, group: 'attention', status: 'notAttempted', retry: true } : { ...line, group: 'waiting', status: 'waiting' };

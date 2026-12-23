@@ -1,14 +1,14 @@
 import { html, nothing } from 'lit';
-import { get, post } from '../api.js';
-import { count, dateTime, duration, LANGUAGES, language, setLanguage, t } from '../i18n.js';
+import { get } from '../api.js';
+import { dateTime, duration, LANGUAGES, language, setLanguage, t } from '../i18n.js';
 import { alert, header, Page, table } from '../parts.js';
-import { ACTIVE, jobStatus } from '../states.js';
+import { ACTIVE, checkingText, jobStatus } from '../states.js';
 import { TOOLS } from '../tools/index.js';
 
 // "468 of 471 courses", or what the preview is doing.
 export function summary(job) {
   const tool = TOOLS[job.tool], { counts, processed, total } = job.progress;
-  if (!counts) return ACTIVE.includes(job.status) ? count(job.progress.total, 'Checking {0} row', 'Checking {0} rows') : '';
+  if (!counts) return ACTIVE.includes(job.status) ? checkingText(job.progress) : '';
   const done = counts.created ?? counts.updated ?? (job.tool === 'course-copy' ? counts.submitted ?? 0 : counts.submitted ?? 0);
   return tool.progress(ACTIVE.includes(job.status) ? processed : done + (counts.unchanged ?? 0), total);
 }
@@ -21,9 +21,9 @@ export const jobColumns = () => [
 ];
 
 class Home extends Page {
-  static properties = { server: { attribute: false }, jobs: { state: true }, library: { state: true }, message: { state: true }, error: { state: true } };
+  static properties = { server: { attribute: false }, jobs: { state: true }, error: { state: true } };
 
-  connectedCallback() { super.connectedCallback(); this.#load(); get('/org-library').then(value => { this.library = value; }, () => {}); }
+  connectedCallback() { super.connectedCallback(); this.#load(); }
   disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this.timer); }
   async #load() {
     try {
@@ -32,15 +32,11 @@ class Home extends Page {
     } catch (error) { this.error = error; }
     if (this.isConnected) this.timer = setTimeout(() => this.#load(), this.jobs?.some(job => ACTIVE.includes(job.status)) ? 3000 : 30000);
   }
-  async #refresh() {
-    try { await post('/org-library/sync'); this.message = t('The course list is being refreshed. This can take a few minutes.'); }
-    catch (error) { this.message = error.status === 429 ? t('The course list was refreshed a short time ago. Try again later.') : t(error.message); }
-  }
   #running(job) {
-    const { processed, total, remainingMs } = job.progress, checking = !job.confirmedAt;
+    const { percent, remainingMs } = job.progress, checking = !job.confirmedAt;
     return html`<section class="box running" aria-label=${t('Running now')}>
       <div><strong>${t(checking ? '{0}: checking the file' : '{0} is running', t(TOOLS[job.tool].name))}</strong><div class="d2l-body-small">${job.fileName}${remainingMs ? `, ${t('about {0} left', duration(remainingMs))}` : ''}</div></div>
-      <d2l-progress label=${summary(job)} value=${processed} max=${Math.max(1, total)} size="small"></d2l-progress>
+      <d2l-progress label=${summary(job)} value=${percent} max="100" size="small"></d2l-progress>
       <a class="button" href="#/${job.tool}/${job.id}">${t('View progress')}</a></section>`;
   }
   #tool(tool) {
@@ -59,9 +55,7 @@ class Home extends Page {
       ${running.map(job => this.#running(job))}
       <section class="stack"><h2 class="d2l-heading-2">${t('Start a new job')}</h2><div class="cards">${Object.values(TOOLS).map(tool => this.#tool(tool))}</div></section>
       <section class="stack"><div class="between"><h2 class="d2l-heading-2">${t('Recent jobs')}</h2><a href="#/reports">${t('See all jobs')}</a></div>
-        ${!this.jobs ? nothing : recent.length ? table(jobColumns(), recent) : html`<p class="d2l-body-compact quiet">${t('No finished jobs yet. Your jobs appear here.')}</p>`}</section>
-      ${this.library ? html`<div class="row"><span class="d2l-body-small">${this.message ?? (this.library.asOf ? t('The course list from Brightspace is from {0}.', dateTime(this.library.asOf)) : t('The course list from Brightspace has not been loaded yet.'))}</span>
-        ${this.message ? nothing : html`<d2l-button-subtle slim text=${t('Refresh course list')} icon="tier1:refresh" @click=${this.#refresh}></d2l-button-subtle>`}</div>` : nothing}`;
+        ${!this.jobs ? nothing : recent.length ? table(jobColumns(), recent) : html`<p class="d2l-body-compact quiet">${t('No finished jobs yet. Your jobs appear here.')}</p>`}</section>`;
   }
 }
 customElements.define('bct-home', Home);

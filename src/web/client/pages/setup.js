@@ -13,7 +13,7 @@ async function inspect(file, headers) {
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); }
   catch { throw new Error(t('The file is not UTF-8. In Excel, save it as "CSV UTF-8 (Comma delimited)".')); }
   const [first, ...lines] = text.split(/\r?\n/), names = separator => first.split(separator).map(name => name.trim().replace(/^"|"$/g, ''));
-  if (names(';').includes(headers[0])) throw new Error(t('The columns are separated by semicolons. Save the file with commas.'));
+  if (first.includes(';') && names(';').includes(headers[0])) throw new Error(t('The columns are separated by semicolons. Save the file with commas.'));
   const missing = headers.filter(name => !names(',').includes(name));
   if (missing.length) throw new Error(t('These columns are missing: {0}.', missing.join(', ')));
   const rows = lines.filter(line => line.trim()).length;
@@ -56,7 +56,7 @@ class Setup extends Page {
           <p class="d2l-body-small">${t('UTF-8 CSV, up to 10,000 rows and 5 MB.')}</p>
         </div>
         <div class="stack"><div class="between"><h2 class="d2l-heading-3">${t('Columns in the file')}</h2><d2l-button-subtle text=${t('Download template')} icon="tier1:download" @click=${() => save(new Blob([`\uFEFF${this.server.csvHeaders.join(',')}\r\n`], { type: 'text/csv' }), `${tool.id}-template.csv`)}></d2l-button-subtle></div>
-          ${table([{ title: t('Column'), width: 46, cell: ([name]) => name.split(' or ').join(` ${t('or')} `) }, { title: t('What to enter'), width: 54, cell: ([, text]) => t(text) }], tool.columns)}</div>
+          ${table([{ title: t('Column'), width: 46, cell: ([name]) => name }, { title: t('What to enter'), width: 54, cell: ([, text]) => t(text) }], tool.columns)}</div>
       </div>
       <div data-settings>${tool.settings?.() ?? nothing}</div>
       ${this.error ? html`<div class="problem" role="alert">${alert('critical', this.error)}</div>` : nothing}

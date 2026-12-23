@@ -1,5 +1,5 @@
 // The words and colors for the states of a job and of a line.
-import { t } from './i18n.js';
+import { number, t } from './i18n.js';
 import { status } from './parts.js';
 
 // Job status from the server -> what people see. `filter` groups them in Reports.
@@ -19,13 +19,19 @@ export function jobStatus(job) {
   return status(state, t(text));
 }
 
+// What a check is doing: first the codes, then, for Activity Dates, the activities of each course.
+export function checkingText({ phase, processed, total }) {
+  if (!total) return t('Reading the file');
+  return t(phase === 'codes' ? '{0} of {1} course codes looked up' : '{0} of {1} courses read', number(processed), number(total));
+}
+
 const LINE = {
   eligible: ['success', 'Ready'], valid: ['success', 'Ready'], ready: ['success', 'Ready'], unchanged: ['none', 'No change'],
   skipped: ['none', 'Already exists'], duplicate: ['none', 'Repeated'], invalid: ['alert', 'Problem'],
   waiting: ['default', 'Waiting'], PENDING: ['default', 'Copying'], PROCESSING: ['default', 'Copying'],
   created: ['success', 'Created'], updated: ['success', 'Updated'], COMPLETE: ['success', 'Copied'], deployed: ['success', 'Deployed'],
   failed: ['alert', 'Failed'], FAILED: ['alert', 'Failed'], CANCELLED: ['alert', 'Cancelled'], COMPLETE_WITH_ERRORS: ['alert', 'Copied with errors'],
-  uncertain: ['alert', 'Not confirmed'], notAttempted: ['none', 'Not started'], templateProblem: ['alert', 'Check the template'], notActivated: ['alert', 'Inactive'],
+  uncertain: ['alert', 'Not confirmed'], notAttempted: ['none', 'Not started'], notActivated: ['alert', 'Inactive'],
 };
 export function lineStatus(line) {
   // An activity that is skipped after the confirmation was stopped, not found to exist.

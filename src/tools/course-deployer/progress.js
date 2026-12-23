@@ -22,4 +22,16 @@ function countReplicas(tasks) {
   return counts;
 }
 
-module.exports = { replicaOutcome, countReplicas };
+// Two steps per replica: set inactive, then active again after its batch was accepted. A batch
+// finishes no replica until all of them are inactive, so counting replicas alone looks stuck.
+function countSteps(tasks) {
+  let done = 0, total = 0;
+  for (const task of tasks) for (const target of task.targets) {
+    total += 2;
+    if (replicaOutcome(task, target) !== 'pending') done += 2;
+    else if (['updated', 'unchanged'].includes(target.deactivation?.status)) done += 1;
+  }
+  return { done, total };
+}
+
+module.exports = { replicaOutcome, countReplicas, countSteps };

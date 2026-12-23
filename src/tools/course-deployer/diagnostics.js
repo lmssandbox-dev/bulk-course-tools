@@ -26,7 +26,7 @@ function deploymentDiagnostics(response,token){
  function extract(value,depth=0){
   if(!value||typeof value!=='object'||depth>4||messages.length>=10)return;
   for(const [key,item] of Object.entries(value)){
-   if(/^(message|detail|title|errorcode|code)$/i.test(key)&&['string','number'].includes(typeof item))messages.push(clean(item));
+   if(/^(message|detail|title|errorcode|code|failedorgunitswithinfostr)$/i.test(key)&&['string','number'].includes(typeof item))messages.push(clean(item));
    else if(/^(errors|error)$/i.test(key)&&typeof item==='object'){
     for(const entry of Array.isArray(item)?item.slice(0,10):[item]){
      if(typeof entry==='string')messages.push(clean(entry));else extract(entry,depth+1);

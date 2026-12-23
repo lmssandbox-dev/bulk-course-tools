@@ -12,7 +12,7 @@ function uiTexts() {
   for (const file of readdirSync(root, { recursive: true }).filter(name => name.endsWith('.js'))) {
     const source = readFileSync(path.join(root, file), 'utf8').replace(/^\s*\/\/.*$/gm, '').replace(/^import .*$/gm, '');
     for (const [, text] of source.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) {
-      if (/^(\{0\}|[A-Z][a-z ]|about |ID \{|LTI |API|FAQ|UTF)/.test(text) && !/^[A-Z][a-z]+([A-Z][A-Za-z0-9]*)+$|\/(Sao|Bah)|^English$|^(Origin|Destination|Source|Replica|Template|Department)\w+ or |^Copied successfully$|^Bearer/.test(text)) texts.add(text);
+      if (/^(\{0\}|[A-Z][a-z ]|about |ID \{|LTI |API|FAQ|UTF)/.test(text) && !/^[A-Z][a-z]+([A-Z][A-Za-z0-9]*)+$|\/(Sao|Bah)|^English$|^Copied successfully$|^Bearer/.test(text)) texts.add(text);
     }
   }
   return texts;

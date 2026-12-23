@@ -23,45 +23,7 @@ function createSourceDeploymentClient({api,http,oauth,baseUrl,lpVersion,delay=ms
   }
   const read=url=>rateLimited(()=>api.read(url));
   const errorInfo=error=>({httpStatus:error?.httpStatus??error?.status??error?.response?.status??null});
-  function validationFailure(error,stage,orgUnitId,code){
-    const status=error?.status??error?.response?.status;
-    const httpStatus=Number.isInteger(status)?status:null;
-    code=code||(error?.code==='LP_VERSION_UNSUPPORTED'?'LP_VERSION_UNSUPPORTED':'API_READ_FAILED');
-    const label={source:'Source Course validation',sourceMetadata:'Source display-name lookup',replica:'Replica Course Offering lookup'}[stage];
-    const detail=code==='LP_VERSION_UNSUPPORTED'?'Set D2L_LP_VERSION to 1.53 or later.':code==='INVALID_RESPONSE'?'Brightspace returned an incomplete or unexpected response.':httpStatus===403?'Check the OAuth read scopes and Service User permissions.':httpStatus===404?'Check the ID, org-unit type and supported LP version.':httpStatus===401?'Check API authentication and granted read scopes.':httpStatus===429?'Brightspace rate limit reached; try a new preview later.':'Check API connectivity and availability.';
-    return Object.assign(new Error(`${label} for ${orgUnitId} failed (LP ${version||'invalid'}${httpStatus?`, HTTP ${httpStatus}`:''}). ${detail}`),{code:'REPLICATION_VALIDATION',stage,orgUnitId,httpStatus,reason:code});
-  }
-  async function validationRead(path,stage,orgUnitId){
-    try{configured();return await read(`${root}/${path}`);}
-    catch(error){throw validationFailure(error,stage,orgUnitId);}
-  }
   return {
-    async resolveCode(code){
-      configured();const url=new URL(`${root}/orgstructure/`);url.searchParams.set('exactOrgUnitCode',code);
-      const matches=await api.list(url.href);
-      const ids=[...new Set(matches.filter(row=>row.Code===code).map(row=>id(row.Identifier)))];
-      if(ids.length!==1)throw Error('Course code must match exactly one accessible org unit');
-      return ids[0];
-    },
-    async source(value){
-      const orgUnitId=id(value);
-      // This authoritative source-specific GET must succeed. Display metadata is optional.
-      const result=await validationRead(`sourceCourses/${orgUnitId}/reofferedCourses`,'source',orgUnitId);
-      if(!result||!Array.isArray(result.ReofferedCourses))throw validationFailure(null,'source',orgUnitId,'INVALID_RESPONSE');
-      let row;
-      try{row=await validationRead(`orgstructure/${orgUnitId}`,'sourceMetadata',orgUnitId);}
-      catch(error){
-        if(error.httpStatus!==403)throw error;
-        return {orgUnitId,name:`Source Course ${orgUnitId}`,code:null,warning:`Source Course ${orgUnitId} validated. Its display name is unavailable (HTTP 403); the source ID will be used.`};
-      }
-      if(String(row?.Identifier)!==orgUnitId||typeof row?.Name!=='string')throw validationFailure(null,'sourceMetadata',orgUnitId,'INVALID_RESPONSE');
-      return {orgUnitId,name:row.Name,code:row.Code??null};
-    },
-    async target(value){
-      const orgUnitId=id(value),row=await validationRead(`courses/${orgUnitId}`,'replica',orgUnitId);
-      if(String(row?.Identifier)!==orgUnitId||typeof row?.Name!=='string'||typeof row?.IsActive!=='boolean')throw validationFailure(null,'replica',orgUnitId,'INVALID_RESPONSE');
-      return {orgUnitId,name:row.Name,code:row.Code??null,isActive:row.IsActive};
-    },
     async setActive(value,desired,beforeWrite){
       configured();const orgUnitId=id(value),url=`${root}/courses/${orgUnitId}`;
       if(typeof desired!=='boolean')throw Error('Invalid active state');
@@ -98,11 +60,12 @@ function createSourceDeploymentClient({api,http,oauth,baseUrl,lpVersion,delay=ms
         const response=await rateLimited(()=>http({method:'POST',url:`${root}/sourceCourses/${source}/deploy`,timeout:30000,maxRedirects:0,headers:{Authorization:`Bearer ${token}`},data}),beforeSend);
         received=response;
         if(response.status===200 && Number.isSafeInteger(response.data)&&response.data>0){return {status:'submitted',writeAttempted:true,deploymentId:String(response.data),targets:targets.map(orgUnitId=>({orgUnitId,status:'submitted'}))};}
-        const body=response.data;
-        if(response.status===207 && body && Array.isArray(body.FailedOrgUnitsIds)){
-          const failed=body.FailedOrgUnitsIds.map(id);
+        // D2L documents FailedOrgUnitsIds; the real site answers failedOrgUnitsIds.
+        const body=response.data,field=name=>body?.[name]??body?.[name[0].toLowerCase()+name.slice(1)];
+        if(response.status===207 && Array.isArray(field('FailedOrgUnitsIds'))){
+          const failed=field('FailedOrgUnitsIds').map(id);
           if(failed.some(x=>!targets.includes(x)))throw Error('Unexpected failed target');
-          const deploymentId=body.SourceCourseDeployId==null?null:id(body.SourceCourseDeployId);
+          const deploymentId=field('SourceCourseDeployId')==null?null:id(field('SourceCourseDeployId'));
           return {status:'submittedWithErrors',writeAttempted:true,deploymentId,targets:targets.map(orgUnitId=>({orgUnitId,status:failed.includes(orgUnitId)?'failed':deploymentId?'submitted':'uncertain'})),error:{...deploymentDiagnostics(response,token),message:'Brightspace reported partial success. Check each target in Brightspace before any new deployment.'}};
         }
         throw Error('Unexpected deployment response');

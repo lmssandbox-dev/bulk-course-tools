@@ -12,18 +12,6 @@ test('inventory covers registered source call sites and has unique documented ID
   assert.match(execFileSync(process.execPath, ['scripts/check-endpoints.js'], { encoding: 'utf8' }), /Validated \d+ endpoints/);
   assert.equal(new Set(endpoints.map(row => row.id)).size, endpoints.length);
   assert.ok(endpoints.some(row => row.method === 'PUT'));
-  assert.ok(endpoints.some(row => row.component === 'external'));
-});
-test('parent-add endpoint inventory records the numeric JSON request contract',()=>{
-  const endpoint=endpoints.find(row=>row.id==='lp-orgstructure-parent-add');
-  assert.equal(endpoint.method,'POST');
-  assert.equal(endpoint.contract.request,'Content-Type: application/json; body is a single JSON number containing the parent Org Unit ID');
-  assert.match(endpoint.contractVerification.summary,/numeric parent ID body/);
-  assert.ok(endpoint.docs.includes('https://docs.valence.desire2learn.com/res/orgunit.html'));
-});
-test('optional Creator live recheck type lookup has the documented permission and response contract',()=>{
-  const endpoint=endpoints.find(row=>row.id==='lp-orgunit-types-list');
-  assert.equal(endpoint.pattern,'/d2l/api/lp/{LP}/outypes/');assert.equal(endpoint.contract.scope,'organizations:organizationtypes:read');assert.equal(endpoint.contractVerification.status,'verified');
 });
 const base = { configured: { lp: { version: '1.60', source: 'environment' }, le: { version: '1.99', source: 'environment' } }, checks: { components: { lp: { supported: true, latestVersion: '1.65' }, le: { supported: true, latestVersion: '1.99' } } }, lifecycle, endpoints, minimums: { lp: [], le: [] } };
 test('assessment distinguishes supported from latest and reports tenant unsupported versions', () => {
@@ -49,7 +37,7 @@ test('assessment flags app minimum violations and verified lifecycle bands; unkn
 });
 
 test('endpoint version health is independent from contract verification and preserves endpoint risks', () => {
-  const unverified = endpoints.find(row => row.id === 'lp-reoffered-courses');
+  const unverified = endpoints.find(row => row.id === 'lp-source-course-deploy');
   const healthy = assess({ ...base, endpoints: [unverified] });
   assert.equal(healthy.endpoints[0].versionHealth, 'update_available');
   assert.equal(healthy.endpoints[0].contractVerification, 'not_verified');

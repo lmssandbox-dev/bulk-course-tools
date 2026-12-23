@@ -106,12 +106,14 @@ test('transport: a lost record of a finished request does not hide its result', 
 });
 
 test('transport: eight at once in total, four for ordinary routes', async () => {
-  for (const [path, limit] of [['courses/1', 8], ['organization/info', 4]]) {
+  for (const [path, limit] of [['lp/1.60/courses/1', 8], ['le/1.97/5/quizzes/7', 8], ['le/1.97/5/dropbox/folders/7', 8], ['le/1.97/5/discussions/forums/6/topics/7', 8], ['lp/1.60/organization/info', 4]]) {
     let active = 0, peak = 0;
     const http = createRateLimitedHttp({ baseUrl: API, gate: { reserve: async () => ({ token: 'x' }), complete: async () => {} }, http: async () => { peak = Math.max(peak, ++active); await new Promise(resolve => setImmediate(resolve)); active--; return { status: 200, headers: {} }; } });
-    await Promise.all(Array.from({ length: 40 }, () => http({ url: `${API}/d2l/api/lp/1.60/${path}` })));
+    await Promise.all(Array.from({ length: 40 }, () => http({ url: `${API}/d2l/api/${path}` })));
     assert.equal(peak, limit);
   }
+  assert.equal(isElevated('PUT', new URL(`${API}/d2l/api/le/1.97/5/quizzes/7`)), true);
+  assert.equal(isElevated('DELETE', new URL(`${API}/d2l/api/le/1.97/5/quizzes/7`)), false);
   assert.equal(isElevated('DELETE', new URL(`${API}/d2l/api/le/1.97/import/5/copy/`)), false);
   assert.equal(routeOf('GET', new URL(`${API}/d2l/api/le/1.97/import/5/copy/secret-token`)), 'GET /d2l/api/le/1.97/import/:id/copy/:token');
 });

@@ -5,12 +5,12 @@ PostgreSQL database on Neon.
 
 | Tool | What it does | Upload columns |
 |---|---|---|
-| Course Creator | Creates Source Courses from templates and puts the templates under their Department | see `HEADERS` in `src/tools/course-creator/jobs.js` |
-| Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitId, OriginOrgUnitCode, DestinationOrgUnitId, DestinationOrgUnitCode` |
-| Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitId, SourceOrgUnitCode, ReplicaOrgUnitId, ReplicaOrgUnitCode` |
-| Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitId, OrgUnitCode` |
+| Course Creator | Creates Source Courses from templates | `SourceCourseName, SourceCourseCode, TemplateCode` |
+| Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitCode, DestinationOrgUnitCode` |
+| Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitCode, ReplicaOrgUnitCode` |
+| Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitCode` |
 
-A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
+Courses and templates are always given by org code, never by Brightspace id. A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
 confirmation, work in the background, report as CSV.
 
 **Status:** the server and the screens are complete. They are tested with a stand-in for Brightspace,
@@ -31,12 +31,29 @@ of a module is in its folder, and is applied at every start.
 | `src/tools/activity-dates` | Tool 4 | none of its own |
 | `src/reports` | The CSV report of each tool, in English, Spanish and Portuguese | none |
 | `src/jobs` | Jobs of all tools: upload, preview, confirmation, progress, saving | `jobs_*` |
-| `src/org-library` | The nightly copy of org units, used to find a course by its code | `org_library_*` |
+| `src/course-codes` | Finds a course in Brightspace by its code | none |
 | `src/web` | The pages, made with [Brightspace UI](https://github.com/BrightspaceUI/) components | none |
 | `src/database`, `src/shared` | Connection and small helpers | none |
 
 `src/app.js` connects the modules and `src/config.js` reads the settings. LTI and API know nothing
 about each other or about the tools.
+
+## How a course code is found
+
+Brightspace works with ids, so every code in a file has to be turned into one. After the upload, the app
+asks Brightspace for each *different* code, one request per code:
+
+    GET /d2l/api/lp/<version>/orgstructure/?exactOrgUnitCode=<code>
+
+It keeps no list of courses of its own, so the answer is always current: a course made a minute ago is
+found, and one that was deleted (archived) is not. The page shows how many codes are done and about how
+much time is left. In a simulation with the app's rate limit, 5,000 codes took 2 to 5 minutes, depending
+on how fast Brightspace answers.
+
+- Two courses can have the same code in Brightspace. Such a code is refused, because the app cannot know
+  which one is meant.
+- Course Creator also looks up the new codes. A Source Course that exists already is skipped. The code of
+  an archived course looks free.
 
 ## Changing a screen
 
@@ -100,6 +117,10 @@ Good to know:
 
 - Render's free service sleeps after 15 minutes without visits. A job that is running then waits, and
   goes on from its last saved step at the next visit. Use a paid plan for large jobs.
+- Large jobs take time, because Brightspace is asked gently. With 5,000 rows on a simulated Brightspace:
+  Course Creator 7 minutes, Course Copy 7, Course Deployer about 15, Activity Dates about 30 with three
+  activities per course. Most of Deployer's time goes into making each replica inactive and active again,
+  because Brightspace refuses to deploy to an active course.
 - Neon's free database sleeps when idle. `/health` does not use it, so the health check does not keep
   it awake. `/health/database` checks it on request.
 - `D2L_API_ALLOWED_ROLES` is `Administrator` in `render.yaml`. The tools act as the service user, so
@@ -109,10 +130,10 @@ Good to know:
 
 | Needed for | Scopes |
 |---|---|
-| All tools: finding courses | `organizations:organization:read` `orgunits:course:read` `core:*:*` |
-| Org Library | `datasets:bds:read` |
-| Course Creator | `orgunits:sourcecourses:write` `organizations:organization:create` `organizations:organization:delete` `organizations:organizationtypes:read` |
-| Course Deployer | `manageCourses:deploy:manage` `orgunits:course:update` `orgunits:sourcecourses:read` |
+| All tools: finding courses | `organizations:organization:read` |
+| Course Creator | `orgunits:sourcecourses:write` |
+| Course Copy | `core:*:*` |
+| Course Deployer | `manageCourses:deploy:manage` `orgunits:course:read` `orgunits:course:update` `core:*:*` |
 | Activity Dates | `dropbox:folders:read` `dropbox:folders:write` `quizzing:quizzes:read` `quizzing:quizzes:write` `discussions:forums:readonly` `discussions:topics:readonly` `discussions:topics:manage` |
 
 `core:*:*` is [D2L's fallback](https://docs.valence.desire2learn.com/basic/oauth2.html) for routes

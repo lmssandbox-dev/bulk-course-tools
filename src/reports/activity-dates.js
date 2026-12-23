@@ -7,10 +7,10 @@ function rows(job) {
   const courses = new Map(job.courses.map(course => [course.orgUnitId, course])), rules = new Map((job.rules ?? []).map(rule => [rule.id, rule.label]));
   const cancelled = Boolean(job.cancelledDuringStep3 || job.cancelRequestedAt), zone = job.timeZone;
   const output = job.rows.map(row => {
-    const id = row.resolvedId || row.orgUnitId, course = courses.get(id);
+    const id = row.resolvedId, course = courses.get(id);
     return {
       failed: row.status === 'invalid' || course?.status === 'invalid',
-      cells: ['CSV', row.row, id, course?.code || row.orgUnitCode, course?.name, '', '', '', row.status, '', '', ...NONE, row.resolutionMessage || row.message || course?.message, zone],
+      cells: ['CSV', row.row, id, course?.code || row.orgUnitCode, course?.name, '', '', '', row.status, '', '', ...NONE, row.message || course?.message, zone],
     };
   });
   for (const task of job.tasks) {

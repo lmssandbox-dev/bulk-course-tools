@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS jobs_job_open_idx ON jobs_job (namespace, created_at)
 -- writes only what changed.
 CREATE TABLE IF NOT EXISTS jobs_item (
   job_id   UUID NOT NULL REFERENCES jobs_job (id) ON DELETE CASCADE,
-  list     TEXT NOT NULL CHECK (list IN ('rows', 'courses', 'tasks', 'templates')),
+  list     TEXT NOT NULL CHECK (list IN ('rows', 'courses', 'tasks')),
   position INTEGER NOT NULL,
   data     JSONB NOT NULL,
   PRIMARY KEY (job_id, list, position)

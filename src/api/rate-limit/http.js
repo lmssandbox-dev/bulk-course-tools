@@ -6,7 +6,7 @@
 const { logFailure } = require('../../shared/log');
 const { LIMIT, ELEVATED_LIMIT } = require('./gate');
 
-// Routes that may use all eight slots: code lookups, copies, deployments and activity discovery.
+// Routes that may use all eight slots: code lookups, copies, deployments, and reading and dating activities.
 const ELEVATED = [
   ['GET', /^\/d2l\/api\/lp\/[^/]+\/orgstructure\/$/, url => Boolean(url.searchParams.get('exactOrgUnitCode'))],
   ['POST', /^\/d2l\/api\/le\/[^/]+\/import\/[1-9]\d*\/copy\/$/],
@@ -15,6 +15,7 @@ const ELEVATED = [
   ['PUT', /^\/d2l\/api\/lp\/[^/]+\/courses\/[1-9]\d*$/],
   ['POST', /^\/d2l\/api\/lp\/[^/]+\/sourceCourses\/[1-9]\d*\/deploy$/],
   ['GET', /^\/d2l\/api\/le\/[^/]+\/[1-9]\d*\/(?:dropbox\/folders\/|quizzes\/|discussions\/forums\/|discussions\/forums\/[1-9]\d*\/topics\/)$/],
+  ...['GET', 'PUT'].map(method => [method, /^\/d2l\/api\/le\/[^/]+\/[1-9]\d*\/(?:dropbox\/folders|quizzes|discussions\/forums\/[1-9]\d*\/topics)\/[1-9]\d*$/]),
 ];
 const isElevated = (method, url) => ELEVATED.some(([m, path, extra]) => m === method && path.test(url.pathname) && (!extra || extra(url)));
 

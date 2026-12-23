@@ -14,28 +14,24 @@ const { loadConfig } = require('../src/config');
 const { HEADERS } = require('../src/tools/course-creator/jobs');
 
 const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
-const DEPLOY = 'SourceOrgUnitId,SourceOrgUnitCode,ReplicaOrgUnitId,ReplicaOrgUnitCode\n', COPY = 'OriginOrgUnitId,OriginOrgUnitCode,DestinationOrgUnitId,DestinationOrgUnitCode\n';
-const SCOPE = 'orgunits:sourcecourses:write organizations:organization:read,create,delete manageCourses:deploy:manage orgunits:course:read,update dropbox:folders:read,write quizzing:quizzes:read,write discussions:topics:read,manage discussions:forums:read';
+const DEPLOY = 'SourceOrgUnitCode,ReplicaOrgUnitCode\n', COPY = 'OriginOrgUnitCode,DestinationOrgUnitCode\n', DATES = 'OrgUnitCode\n';
+const SCOPE = 'orgunits:sourcecourses:write organizations:organization:read manageCourses:deploy:manage orgunits:course:read,update dropbox:folders:read,write quizzing:quizzes:read,write discussions:topics:read,manage discussions:forums:read';
 
 test('Bulk Course Tools', async t => {
   const database = await testDatabase(t, { schema: false }), port = await freePort(), tool = `http://127.0.0.1:${port}`;
   const platform = await startPlatform(t, { toolKeys: async () => (await fetch(`${tool}/d2l-api/jwks`)).json() });
 
   // ---- what this Brightspace holds ----
-  const units = { 10: ['T1', 4, 'Course Template'], 50: ['D1', 170, 'Department'], 100: ['SRC', 2, 'Source Course'], 201: ['R1', 3, 'Course Offering'], 202: ['R2', 3, 'Course Offering'] };
+  const units = { 10: ['T1', 4, 'Course Template'], 100: ['SRC', 2, 'Source Course'], 201: ['R1', 3, 'Course Offering'], 202: ['R2', 3, 'Course Offering'] };
   const unit = id => units[id] && { Identifier: String(id), Code: units[id][0], Name: `Unit ${id}`, Type: { Id: units[id][1], Code: units[id][2] } };
-  const active = { 201: true, 202: true }, parents = { 10: [6606] }, created = [];
+  const active = { 201: true, 202: true }, created = [];
   const quiz = { QuizId: 7, Name: 'Final exam', StartDate: null, DueDate: null, EndDate: null, ...require('./fixtures/quiz-write.json'), };
   let copyStatus = 'PROCESSING', nextFailure = null;
   const lp = '/d2l/api/lp/1.60', le = '/d2l/api/le/1.97';
   const course = id => ({ ...unit(id), IsActive: active[id], StartDate: null, EndDate: null, Description: { Html: '', Text: '' }, CanSelfRegister: false, LocaleId: null, ForceLocale: false, ShowAddressBook: true });
   const api = createBrightspaceApi({ tokens: platform.tokens, routes: {
     [`GET ${lp}/orgstructure/`]: ({ query }) => ({ PagingInfo: { HasMoreItems: false }, Items: Object.keys(units).map(unit).filter(u => u.Code === query.get('exactOrgUnitCode')) }),
-    [`GET ${lp}/orgstructure/{id}`]: ({ params: [id] }) => unit(id) ?? { httpError: 404 },
-    [`GET ${lp}/organization/info`]: () => ({ Identifier: '6606' }),
-    [`POST ${lp}/sourceCourses/`]: ({ data }) => { if (nextFailure) { const httpError = nextFailure; nextFailure = null; return { httpError }; } created.push(data); return { OrgUnitId: 900 + created.length }; },
-    [`POST ${lp}/orgstructure/{id}/parents/`]: ({ params: [id], data }) => { parents[id].push(data); return null; },
-    [`DELETE ${lp}/orgstructure/{id}/parents/{parent}`]: ({ params: [id, parent] }) => { parents[id] = parents[id].filter(p => String(p) !== parent); return null; },
+    [`POST ${lp}/sourceCourses/`]: ({ data }) => { if (nextFailure) { const httpError = nextFailure; nextFailure = null; return { httpError }; } created.push(data); const id = 900 + created.length; units[id] = [data.Code, 2, 'Source Course']; return { OrgUnitId: id }; },
     [`GET ${lp}/courses/{id}`]: ({ params: [id] }) => course(id),
     [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => { active[id] = data.IsActive; return null; },
     [`POST ${lp}/sourceCourses/{id}/deploy`]: ({ data }) => { assert.ok(data.TargetCourseOfferingIds.every(id => active[id] === false)); return 77; },
@@ -54,19 +50,13 @@ test('Bulk Course Tools', async t => {
   const settings = {
     PORT: port, DATABASE_URL: database.databaseUrl, LTI_PLATFORM_URL: platform.issuer, LTI_CLIENT_ID: 'test-client', LTI_AUTH_ENDPOINT: `${platform.issuer}/auth`,
     LTI_TOKEN_ENDPOINT: `${platform.issuer}/lti-token`, LTI_KEYSET_URL: `${platform.issuer}/jwks`, LTI_DEPLOYMENT_ID: 'deploy-1', D2L_API_URL: API, D2L_TOKEN_URL: `${platform.issuer}/token`,
-    D2L_CLIENT_ID: 's2s-client', D2L_SCOPE: SCOPE, D2L_DEPARTMENT_TYPE_ID: 170, D2L_API_ALLOWED_ROLES: 'Administrator, Instructor', ORG_LIBRARY_SYNC_ENABLED: 'false',
+    D2L_CLIENT_ID: 's2s-client', D2L_SCOPE: SCOPE, D2L_API_ALLOWED_ROLES: 'Administrator, Instructor',
     D2L_PRIVATE_KEY: crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).trim().replace(/\n/g, '\\n'),
   };
   for (const [key, value] of Object.entries(settings)) process.env[key] = String(value);
   let app = await createApp(loadConfig(), { http });
   await app.start();
   t.after(() => app.stop());
-
-  // The nightly library, as the synchronization would have left it. Course 202 is not in it yet.
-  const library = app.orgLibrary.store, token = await library.claim(true), generation = crypto.randomUUID();
-  await library.stage(generation, [10, 50, 100, 201].map(id => ({ ...unit(id), lifecycle: 'current', deleted: false, observedAt: 1 })));
-  await library.publish(token, generation, 1, 1, { syncMode: 'full' });
-  await library.finish(token, Date.now() + 86400000);
 
   const { ltik } = await platform.launch(tool);
   const call = (path, { as = ltik, ...options } = {}) => fetch(`${tool}/app/api${path}`, { ...options, headers: { authorization: `Bearer ${as}`, ...options.headers } });
@@ -124,14 +114,14 @@ test('Bulk Course Tools', async t => {
     assert.equal(key.d, undefined);
     const { rows } = await database.query(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`);
     assert.ok(rows.length > 10);
-    for (const { table_name: name } of rows) assert.match(name, /^(lti|api|org_library|jobs|tool)_/);
+    for (const { table_name: name } of rows) assert.match(name, /^(lti|api|jobs|tool)_/);
     const [saved] = (await database.query('SELECT * FROM lti_platform')).rows;
     assert.ok(saved);
   });
 
-  await t.test('Course Creator: preview, confirmation, creation, template parents, report', async () => {
+  await t.test('Course Creator: preview, confirmation, creation, report', async () => {
     const before = api.writes().length;
-    const { path, job } = await prepare('course-creator', `${HEADERS.join(',')}\nBiology,BIO-1,,T1,,D1\n=Chemistry,CHE-1,10,,50,\nNo template,NOPE-1,,MISSING,,D1`);
+    const { path, job } = await prepare('course-creator', `${HEADERS.join(',')}\nBiology,BIO-1,T1\n=Chemistry,CHE-1,T1\nNo template,NOPE-1,MISSING`);
     assert.equal(job.status, 'ready', job.message);
     assert.equal(api.writes().length, before);
     assert.equal(job.creationSummary.eligible, 2);
@@ -144,8 +134,7 @@ test('Bulk Course Tools', async t => {
     assert.equal((await send(`${path}/confirm`, { confirmCreation: true })).status, 202);
     const done = await wait(path, ['completed', 'completedWithErrors']);
     assert.equal(done.status, 'completed', JSON.stringify(done));
-    assert.deepEqual(created.map(c => c.Code).sort(), ['BIO-1', 'CHE-1']);
-    assert.deepEqual(parents[10], [50]);
+    assert.deepEqual(created.map(c => [c.Code, c.Name, c.TemplateId]).sort(), [['BIO-1', 'Biology', 10], ['CHE-1', '=Chemistry', 10]]);
     assert.equal(done.progress.percent, 100);
     assert.equal((await send(`${path}/confirm`, { confirmCreation: true })).status, 409);
     const lines = await report(path, '?language=pt-BR');
@@ -162,15 +151,15 @@ test('Bulk Course Tools', async t => {
     assert.doesNotMatch(retry, /BIO-1|CHE-1/);
   });
 
-  await t.test('a new course is found by its code at once, before the next nightly library', async () => {
-    const { job } = await prepare('course-creator', `${HEADERS.join(',')}\nBiology again,BIO-1,10,,50,`);
+  await t.test('a course that was just made is found by its code', async () => {
+    const { job } = await prepare('course-creator', `${HEADERS.join(',')}\nBiology again,BIO-1,T1`);
     assert.equal(job.status, 'completed');
     assert.equal(job.creationSummary.skipped, 1);
   });
 
   await t.test('Course Creator: an unclear answer is never sent again', async () => {
     nextFailure = 500;
-    const { path } = await prepare('course-creator', `${HEADERS.join(',')}\nPhysics,PHY-1,10,,50,`);
+    const { path } = await prepare('course-creator', `${HEADERS.join(',')}\nPhysics,PHY-1,T1`);
     await send(`${path}/confirm`, { confirmCreation: true });
     const done = await wait(path, ['completedWithErrors']);
     assert.equal(done.creationSummary.uncertain, 1);
@@ -180,7 +169,7 @@ test('Bulk Course Tools', async t => {
   });
 
   await t.test('Course Deployer: deactivate, deploy, activate, then check the copy', async () => {
-    const { path, job } = await prepare('course-deployer', `${DEPLOY},SRC,,R1\n100,,202,\n100,R1,202,`);
+    const { path, job } = await prepare('course-deployer', `${DEPLOY}SRC,R1\nSRC,R2\nSRC,NOPE`);
     assert.equal(job.status, 'ready');
     assert.equal((await send(`${path}/confirm`, { confirmReset: 'yes' })).status, 202);
     const done = await wait(path, ['activated', 'activationWithErrors', 'failed']);
@@ -200,7 +189,7 @@ test('Bulk Course Tools', async t => {
   });
 
   await t.test('Course Copy: chosen components, then a status check', async () => {
-    const { path, job } = await prepare('course-copy', `${COPY}201,,202,`, { copyMode: 'selected', components: ['Content', 'Quizzes'] });
+    const { path, job } = await prepare('course-copy', `${COPY}R1,R2`, { copyMode: 'selected', components: ['Content', 'Quizzes'] });
     assert.deepEqual(job.components, ['Content', 'Quizzes']);
     await send(`${path}/confirm`, { confirmCopy: true });
     assert.equal((await wait(path, ['copiesInProcess', 'copyNeedsAttention'])).status, 'copiesInProcess');
@@ -212,11 +201,11 @@ test('Bulk Course Tools', async t => {
     assert.deepEqual((await read(`${path}/results`)).counts, { done: 1 });
     assert.equal((await send(`${path}/check-copies`)).status, 409);
     assert.match((await report(path))[1], /"COMPLETE","copy-1","Content;Quizzes"/);
-    assert.equal((await upload('course-copy', `${COPY}201,,202,`, { copyMode: 'selected' })).status, 400);
+    assert.equal((await upload('course-copy', `${COPY}R1,R2`, { copyMode: 'selected' })).status, 400);
   });
 
   await t.test('Activity Dates: current and new dates before the change', async () => {
-    const { path, job } = await prepare('activity-dates', 'OrgUnitId,OrgUnitCode\n201,\n', { timeZone: 'America/Sao_Paulo', scheduleMode: 'uniform', activityTypes: 'quiz', start: '2027-02-01T08:00', due: '2027-02-10T23:59', end: '2027-02-12T23:59' });
+    const { path, job } = await prepare('activity-dates', `${DATES}R1\n`, { timeZone: 'America/Sao_Paulo', scheduleMode: 'uniform', activityTypes: 'quiz', start: '2027-02-01T08:00', due: '2027-02-10T23:59', end: '2027-02-12T23:59' });
     assert.equal(job.status, 'ready', JSON.stringify(job));
     const { items: [task] } = await read(`${path}/items/tasks`);
     assert.equal(task.name, quiz.Name);
@@ -247,10 +236,10 @@ test('Bulk Course Tools', async t => {
   await t.test('a file of almost 5 MB with 10,000 rows is accepted by every tool', async () => {
     const pad = 'x'.repeat(440), rows = make => Array.from({ length: 10000 }, (_, i) => make(i)).join('\n');
     const files = {
-      'course-creator': `${HEADERS.join(',')}\n${rows(i => `N${i}${pad},LARGE-${i},10,,50,`)}`,
-      'course-copy': COPY + rows(i => `1,${pad}${i},${i + 2},`),
-      'course-deployer': DEPLOY + rows(i => `1,${pad}${i},${i + 2},`),
-      'activity-dates': `OrgUnitId,OrgUnitCode\n${rows(i => `${i + 1},${pad}${i}`)}`,
+      'course-creator': `${HEADERS.join(',')}\n${rows(i => `N${i}${pad},LARGE-${i},T1`)}`,
+      'course-copy': COPY + rows(i => `A,${pad}${i}`),
+      'course-deployer': DEPLOY + rows(i => `A,${pad}${i}`),
+      'activity-dates': DATES + rows(i => `${pad}${i}`),
     };
     for (const [id, csv] of Object.entries(files)) {
       assert.ok(csv.length > 4.2 * 1024 * 1024 && csv.length <= 5 * 1024 * 1024, `${id}: ${csv.length}`);
@@ -274,7 +263,7 @@ test('Bulk Course Tools', async t => {
   });
 
   await t.test('after a restart a session goes on, and a preview is still there', async () => {
-    const { path } = await prepare('course-copy', `${COPY}201,,202,`, { copyMode: 'all' });
+    const { path } = await prepare('course-copy', `${COPY}R1,R2`, { copyMode: 'all' });
     await app.stop();
     app = await createApp(loadConfig(), { http });
     await app.start();
