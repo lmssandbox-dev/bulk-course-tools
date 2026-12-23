@@ -21,6 +21,7 @@ function parseDeploymentCsv(text){
  if(!rows.some(r=>r.status!=='ignored'))throw invalid('CSV contains no mappings.');
  return rows;
 }
+const REPLICAS_AT_ONCE=8;
 const CANCELLED='Cancellation completed. Saved deployment and activation outcomes are retained; unstarted replicas were not attempted. Accepted Brightspace copies may continue asynchronously.';
 function createDeploymentJobs({client,enabled,courseCodes,now=Date.now}){
  return {
@@ -74,11 +75,11 @@ function createDeploymentJobs({client,enabled,courseCodes,now=Date.now}){
    if(!enabled()){job.status='activationWithErrors';job.message='Required deployment/course update scopes are unavailable.';return;}
    for(const [index,task] of job.tasks.entries()){
     const checkpoint=()=>save(job,{tasks:[index]});
-    for(const target of task.targets.filter(r=>canActivateTarget(task,r)&&!['updated','unchanged'].includes(r.activation?.status))){
+    await pool(task.targets.filter(r=>canActivateTarget(task,r)&&!['updated','unchanged'].includes(r.activation?.status)),REPLICAS_AT_ONCE,async target=>{
      target.activation={status:'running',writeAttempted:false};await checkpoint();
      target.activation=await client.setActive(target.orgUnitId,true,async()=>{await renew();target.activation.writeAttempted=true;await checkpoint();});
      await checkpoint();
-    }
+    });
    }
    job.status=job.tasks.every(t=>t.targets.every(r=>canActivateTarget(t,r)&&['updated','unchanged'].includes(r.activation?.status)))?'activated':'activationWithErrors';
    job.message=job.status==='activated'?'All replicas verified active. Copy completion was confirmed manually by the user.':'Some replicas were excluded from activation or could not be verified active. Inspect the per-replica results; eligible activation can be retried without deploying again.';
@@ -108,17 +109,18 @@ function createDeploymentJobs({client,enabled,courseCodes,now=Date.now}){
     if(await cancellationRequested())return;
     if(halted){task.result={...notSent(task,'Not attempted because processing stopped after a system-wide problem.'),status:'skipped'};job.deploymentStep3ProgressAt=now();await checkpoint();return;}
     let preparationFailed=false;
-    for(const target of task.targets){
-     {
+    // Brightspace refuses to deploy to an active course, so the whole batch is verified inactive first.
+    // After a failure no other replica is started, and the batch counts as one failure.
+    await pool(task.targets,REPLICAS_AT_ONCE,async target=>{
      target.deactivation={status:'running',writeAttempted:false};await checkpoint();
      target.deactivation=await client.setActive(target.orgUnitId,false,async()=>{await renew();target.deactivation.writeAttempted=true;await checkpoint();});
      job.deploymentStep3ProgressAt=now();
      await checkpoint();
-     }
      if(!['updated','unchanged'].includes(target.deactivation.status)||target.deactivation.verifiedActive!==false){
-      recordFailure(target.deactivation.error);preparationFailed=true;break;
+      if(!preparationFailed)recordFailure(target.deactivation.error);
+      preparationFailed=true;
      }
-    }
+    },async()=>!preparationFailed);
      if(preparationFailed){task.result=notSent(task,'Batch preparation failed. No deployment was sent. Some replicas may be inactive; inspect preparation results.');job.deploymentStep3ProgressAt=now();await checkpoint();return;}
     {
     task.submittedAt=now();
@@ -127,15 +129,12 @@ function createDeploymentJobs({client,enabled,courseCodes,now=Date.now}){
     job.deploymentStep3ProgressAt=now();await checkpoint();
     }
     // Reactivation follows acceptance, not completion of the asynchronous copy.
-    for(const target of task.targets){
-     if(targetStatus(task,target)!=='submitted')continue;
-     {
+    await pool(task.targets.filter(target=>targetStatus(task,target)==='submitted'),REPLICAS_AT_ONCE,async target=>{
      target.activation={status:'running',writeAttempted:false};await checkpoint();
      target.activation=await client.setActive(target.orgUnitId,true,async()=>{await renew();target.activation.writeAttempted=true;await checkpoint();});
      job.deploymentStep3ProgressAt=now();
      await checkpoint();
-     }
-    }
+    });
     if(task.result.status==='submitted')serviceFailures=0;
     else if(task.result.status==='submittedWithErrors')serviceFailures=0;
     else recordFailure(task.result.error);

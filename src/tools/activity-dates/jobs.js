@@ -151,7 +151,8 @@ function createDatesJobs({courseCodes,discovery,writers,writeEnabled,now=Date.no
     let stop=Boolean(job.systemicFailure),processed=job.tasks.filter(t=>t.result&&t.result.status!=='running'&&t.result.status!=='pending').length;
     const groups=new Map();
     job.tasks.forEach((task,taskIndex)=>{if(!groups.has(task.orgUnitId))groups.set(task.orgUnitId,[]);groups.get(task.orgUnitId).push({task,taskIndex});});
-    await pool([...groups.values()],6,async (group,index,stopped)=>{
+    // More courses than request slots (8), so that none stays free while another course is being saved.
+    await pool([...groups.values()],12,async (group,index,stopped)=>{
      for(const {task,taskIndex} of group){
       if(stopped()||unsafe)return;
       const cancelling=await cancellationRequested();

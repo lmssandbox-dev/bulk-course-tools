@@ -60,11 +60,12 @@ function createSourceDeploymentClient({api,http,oauth,baseUrl,lpVersion,delay=ms
         const response=await rateLimited(()=>http({method:'POST',url:`${root}/sourceCourses/${source}/deploy`,timeout:30000,maxRedirects:0,headers:{Authorization:`Bearer ${token}`},data}),beforeSend);
         received=response;
         if(response.status===200 && Number.isSafeInteger(response.data)&&response.data>0){return {status:'submitted',writeAttempted:true,deploymentId:String(response.data),targets:targets.map(orgUnitId=>({orgUnitId,status:'submitted'}))};}
-        const body=response.data;
-        if(response.status===207 && body && Array.isArray(body.FailedOrgUnitsIds)){
-          const failed=body.FailedOrgUnitsIds.map(id);
+        // D2L documents FailedOrgUnitsIds; the real site answers failedOrgUnitsIds.
+        const body=response.data,field=name=>body?.[name]??body?.[name[0].toLowerCase()+name.slice(1)];
+        if(response.status===207 && Array.isArray(field('FailedOrgUnitsIds'))){
+          const failed=field('FailedOrgUnitsIds').map(id);
           if(failed.some(x=>!targets.includes(x)))throw Error('Unexpected failed target');
-          const deploymentId=body.SourceCourseDeployId==null?null:id(body.SourceCourseDeployId);
+          const deploymentId=field('SourceCourseDeployId')==null?null:id(field('SourceCourseDeployId'));
           return {status:'submittedWithErrors',writeAttempted:true,deploymentId,targets:targets.map(orgUnitId=>({orgUnitId,status:failed.includes(orgUnitId)?'failed':deploymentId?'submitted':'uncertain'})),error:{...deploymentDiagnostics(response,token),message:'Brightspace reported partial success. Check each target in Brightspace before any new deployment.'}};
         }
         throw Error('Unexpected deployment response');

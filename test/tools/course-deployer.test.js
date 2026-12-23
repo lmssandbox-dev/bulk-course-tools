@@ -20,9 +20,18 @@ test('deployment sends one restricted POST with target array after persistence h
  assert.deepEqual(s.calls[0].data,{TargetCourseOfferingIds:[20,21]});assert.equal(s.calls[0].maxRedirects,0);
  await assert.rejects(()=>s.api.deploy('10',['10']));assert.equal(s.calls.length,1);
 });
-test('207 response retains deployment ID and per-target failures without leaking raw text',async()=>{
- const s=client({response:{status:207,data:{SourceCourseDeployId:99,FailedOrgUnitsIds:['21'],FailedOrgUnitsWithInfoStr:'SECRET'}}});
- const r=await s.api.deploy('10',['20','21']);assert.equal(r.status,'submittedWithErrors');assert.deepEqual(r.targets.map(t=>t.status),['submitted','failed']);assert.equal(JSON.stringify(r).includes('SECRET'),false);
+test('207 response retains deployment ID, per-target failures and the reason, as documented and as the real site spells it',async()=>{
+ const reason='Target org unit 21 cannot be deployed to, as it is active';
+ for(const data of [{SourceCourseDeployId:99,FailedOrgUnitsIds:['21'],FailedOrgUnitsWithInfoStr:`${reason} SECRET`},{sourceCourseDeployId:99,failedOrgUnitsIds:['21'],failedOrgUnitsWithInfoStr:`${reason} SECRET`}]){
+  const s=client({response:{status:207,data}}),r=await s.api.deploy('10',['20','21']);
+  assert.equal(r.status,'submittedWithErrors');assert.equal(r.deploymentId,'99');assert.deepEqual(r.targets.map(t=>t.status),['submitted','failed']);
+  assert.ok(r.error.responseDetails.startsWith(reason));assert.equal(JSON.stringify(r).includes('SECRET'),false); // SECRET is the access token here
+ }
+});
+test('an active replica is refused by Brightspace: failed, with its reason',async()=>{
+ const s=client({error:{response:{status:400,data:{failedOrgUnitsWithInfoStr:'Target org unit 8063 cannot be deployed to, as it is active',failedOrgUnitsIds:['8063'],sourceCourseDeployId:null}}}});
+ const r=await s.api.deploy('9532',['8063']);
+ assert.deepEqual([r.status,r.targets[0].status,r.error.httpStatus,r.error.responseDetails],['failed','failed',400,'Target org unit 8063 cannot be deployed to, as it is active']);
 });
 test('lost/malformed responses are uncertain; explicit rejection is failed; no POST is retried',async()=>{
  for(const options of [{error:Error('SECRET')},{response:{status:200,data:{unexpected:true}}},{error:{response:{status:403}}}]){
@@ -255,4 +264,24 @@ test('the progress bar moves while a batch is made inactive, before any replica 
  assert.deepEqual([preparing.processed,preparing.total,preparing.percent,preparing.remainingMs],[0,100,25,300000]);
  const done=progressOf([{targets:range(100,on),result:{status:'submitted'}}]);
  assert.deepEqual([done.processed,done.percent],[100,100]);
+});
+
+test('one source: eight replicas at a time, all inactive before the deploy, active only after it',async()=>{
+ let active=0,peak=0;const state=new Map(),events=[];
+ const run=async(count,failing)=>{
+  active=peak=0;state.clear();events.length=0;
+  const job={tasks:[{sourceId:'10',targets:Array.from({length:count},(_,i)=>({orgUnitId:String(100+i)}))}]};
+  await direct(createDeploymentJobs({enabled:()=>true,client:{
+   async setActive(id,desired,before){await before();peak=Math.max(peak,++active);await new Promise(resolve=>setImmediate(resolve));active--;events.push(desired?'on':'off');if(id===failing)return {status:'failed',verifiedActive:true,error:{httpStatus:null}};state.set(id,desired);return {status:'updated',verifiedActive:desired};},
+   async deploy(_source,ids,before){await before();assert.equal(active,0);assert.ok(ids.every(id=>state.get(id)===false));events.push('deploy');return {status:'submitted',deploymentId:'1',targets:ids.map(orgUnitId=>({orgUnitId,status:'submitted'}))};},
+  }})).execute(job,async()=>{},async()=>{});
+  return job;
+ };
+ const job=await run(100);
+ assert.equal(peak,8);assert.equal(job.status,'activated');assert.equal(events.indexOf('deploy'),100);assert.equal(events.lastIndexOf('off'),99);
+ assert.ok([...state.values()].every(Boolean));
+ // One replica that cannot be made inactive stops the batch: nothing is deployed, and few others were touched.
+ const failed=await run(100,'103');
+ assert.equal(events.includes('deploy'),false);assert.equal(events.includes('on'),false);assert.ok(state.size<16);
+ assert.equal(failed.status,'failed');assert.ok(failed.tasks[0].targets.every(target=>target.deactivation?.status!=='running'));
 });
