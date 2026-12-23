@@ -490,5 +490,14 @@
   "{0} to change, {1} unchanged": "{0} por cambiar, {1} sin cambios",
   "{0}: checking the file": "{0}: verificando el archivo",
   "Name of the new course": "Nombre del curso nuevo",
-  "The source course name, its code and the template code are required.": "El nombre del curso de origen, su código y el código de la plantilla son obligatorios."
+  "The source course name, its code and the template code are required.": "El nombre del curso de origen, su código y el código de la plantilla son obligatorios.",
+  "View Copy Course History in Brightspace": "Ver el historial de copias en Brightspace",
+  "Could not check": "No se pudo verificar",
+  "Brightspace has no record of this copy yet. Check again in a few minutes.": "Brightspace aún no tiene registro de esta copia. Verifica de nuevo en unos minutos.",
+  "Brightspace started this copy and has not reported its end. Check again in a few minutes.": "Brightspace inició esta copia y no ha informado que terminó. Verifica de nuevo en unos minutos.",
+  "The copy records do not match this deployment clearly. Look at it in Brightspace.": "Los registros de copia no coinciden claramente con esta implementación. Revísala en Brightspace.",
+  "The Service User needs permission to view course-copy logs.": "El usuario de servicio necesita permiso para ver los registros de copia de cursos.",
+  "Copy logs require LE 1.91 or later.": "Los registros de copia requieren LE 1.91 o posterior.",
+  "Copy log lookup returned HTTP {0}.": "La consulta de los registros de copia devolvió HTTP {0}.",
+  "Copy log lookup failed or returned an unexpected response.": "La consulta de los registros de copia falló o devolvió una respuesta inesperada."
 }

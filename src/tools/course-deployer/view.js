@@ -13,7 +13,7 @@ module.exports = {
       const { task, target } = (row.status === 'valid' && deployed.get(`${row.sourceId}:${row.targetId}`)) || {}, copy = job.copyMonitor?.[row.targetId];
       const line = {
         row: row.row, source: { id: row.sourceId, code: row.sourceCode, name: row.sourceName }, replica: { id: row.targetId, code: row.targetCode, name: row.targetName },
-        status: row.status, detail: row.message ?? '', group: row.status === 'valid' ? 'ready' : 'out', retry: row.status === 'invalid', copy: copy?.status ?? null,
+        status: row.status, detail: row.message ?? '', group: row.status === 'valid' ? 'ready' : 'out', retry: row.status === 'invalid', copy: copy?.status ?? null, copyDetail: copy?.status === 'Monitoring unavailable' ? copy.details : '',
         input: [row.sourceCode, row.targetCode],
       };
       if (!job.confirmedAt || !task) return line;

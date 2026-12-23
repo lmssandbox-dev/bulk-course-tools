@@ -12,7 +12,7 @@ import './pages/reports.js';
 
 // Addresses: #/  #/reports  #/<tool>  #/<tool>/<job id>
 class App extends Page {
-  static properties = { context: { state: true }, tools: { state: true }, error: { state: true }, route: { state: true } };
+  static properties = { context: { state: true }, tools: { state: true }, error: { state: true }, route: { state: true }, copyHistory: { state: true } };
 
   connectedCallback() {
     super.connectedCallback();
@@ -30,6 +30,7 @@ class App extends Page {
       this.tools = Object.fromEntries((await get('/tools')).tools.map(tool => [tool.id, tool]));
       await localeData;
       this.context = context;
+      get('/copy-history').then(({ url }) => { this.copyHistory = url; }, () => {}); // nothing waits for this link
     } catch (error) { startLanguage(navigator.language); this.error = error; }
   }
   updated(changed) {
@@ -42,8 +43,8 @@ class App extends Page {
     return html`
       ${this.context.apiConfigured ? nothing : alert('warning', t('The Brightspace API settings are missing, so the tools cannot be used yet.'))}
       ${name === 'reports' ? html`<bct-reports class="page"></bct-reports>`
-        : tool && id ? html`<bct-job class="page" .tool=${tool} .jobId=${id} .server=${this.tools[name]}></bct-job>`
-          : tool ? html`<bct-setup class="page" .tool=${tool} .server=${this.tools[name]}></bct-setup>`
+        : tool && id ? html`<bct-job class="page" .tool=${tool} .jobId=${id} .server=${this.tools[name]} .copyHistory=${this.copyHistory}></bct-job>`
+          : tool ? html`<bct-setup class="page" .tool=${tool} .server=${this.tools[name]} .copyHistory=${this.copyHistory}></bct-setup>`
             : html`<bct-home class="page" .server=${this.tools}></bct-home>`}`;
   }
 }

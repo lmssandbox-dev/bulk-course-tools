@@ -37,10 +37,14 @@ test('copy check of accepted deployments', async t => {
   await t.test('only the full-copy message for the same two courses counts as copied', async () => {
     for (const [answer, expected] of [
       [logs(`${COPIED}8062`), 'Copied successfully'],
+      // What a real site in English writes, newest first.
+      [logs('Copy is now complete.', 'All data copied successfully from orgUnitId: 9532 to orgUnitId: 8062', 'Rubrics Successfully Copied', 'Starting copy of orgUnitId: 9532 to orgUnitId: 8062'), 'Copied successfully'],
+      [logs('All data copied successfully from orgUnitId: 8062 to orgUnitId: 9532'), 'Copy logs available — completion unconfirmed'],
+      [logs('Rubrics Successfully Copied', 'Starting copy of orgUnitId: 9532 to orgUnitId: 8062'), 'Copy logs available — completion unconfirmed'],
       [logs(`${COPIED}8063`), 'Copy logs available — completion unconfirmed'],
       [logs('Copy completed'), 'Copy logs available — completion unconfirmed'],
       [logs(), 'Awaiting copy logs'],
-      [{ ...logs(`${COPIED}8062`), Next: 'more' }, 'Unable to match copy logs'],
+      [{ ...logs(`${COPIED}8062`), Next: '/d2l/api/le/1.99/ccb/logs?bookmark=again' }, 'Unable to match copy logs'], // never ends
       [{ Objects: [{ CopyCourseJobId: 1, Message: 'a' }, { CopyCourseJobId: 2, Message: 'a' }] }, 'Unable to match copy logs'],
       [{ unexpected: true }, 'Monitoring unavailable'],
     ]) {
@@ -48,6 +52,13 @@ test('copy check of accepted deployments', async t => {
       assert.equal(await s.check(), true);
       assert.equal((await s.results())['8062'].status, expected);
     }
+  });
+
+  await t.test('a long log is read to the end', async () => {
+    const s = await setup((_id, query) => (query.get('bookmark') === '2' ? logs(`${COPIED}8062`) : { ...logs('Rubrics Successfully Copied'), Next: 'https://tenant.example/d2l/api/le/1.99/ccb/logs?bookmark=2&destinationOrgUnitId=8062' }));
+    await s.check();
+    assert.equal(s.asked.length, 2);
+    assert.equal((await s.results())['8062'].status, 'Copied successfully');
   });
 
   await t.test('no access, no logs and an old API version stay unconfirmed; messages are sanitized', async () => {

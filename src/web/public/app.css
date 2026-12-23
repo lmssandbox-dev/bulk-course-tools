@@ -43,6 +43,8 @@ d2l-labs-file-uploader { max-width: none; }
 .d2l-table small { display: block; font-size: 0.7rem; line-height: 1rem; font-weight: 400; }
 /* A link that goes to another page and looks like d2l-button. */
 .button { display: inline-block; box-sizing: border-box; min-height: 2.1rem; padding: 0.55rem 1.5rem; border-radius: 0.3rem; background: var(--d2l-color-gypsum); color: var(--d2l-color-ferrite); font-size: 0.7rem; font-weight: 700; line-height: 1rem; text-decoration: none; }
+.native { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; }
+.native d2l-icon { color: inherit; }
 .button:hover, .button:focus-visible { background: var(--d2l-color-mica); }
 .button:focus-visible { outline: 2px solid var(--d2l-color-celestine); outline-offset: 2px; }
 .button.primary { background: var(--d2l-color-celestine); color: #fff; }

@@ -35,7 +35,7 @@ class CopySettings extends Page {
 customElements.define('bct-copy-settings', CopySettings);
 
 export default {
-  id: 'course-copy', icon: 'tier3:copy', name: 'Copy course content', description: 'Copy all or selected components into existing courses.',
+  id: 'course-copy', copies: true, icon: 'tier3:copy', name: 'Copy course content', description: 'Copy all or selected components into existing courses.',
   intro: 'Copy components from one course into others that already exist. Existing content stays, so repeated copies can create duplicates.',
   steps: ['Upload file', 'Check rows', 'Copy content'], fileLabel: 'Course pairs, CSV file', checkButton: 'Check rows',
   columns: [['OriginOrgUnitCode', 'The code of the course to copy from'], ['DestinationOrgUnitCode', 'The code of the course to copy into']],
