@@ -174,7 +174,7 @@ test('Bulk Course Tools', async t => {
   });
 
   await t.test('Offering Creator: a new template first, then the offerings in it', async () => {
-    const { path, job } = await prepare('offering-creator', `${OFFERINGS}\nClass A,DAT-A,DAT,Data,SCI,2027-1,2027-02-01 08:00,2027-06-30 23:59,\nClass B,BIO-B,T1,Another name,SCI,,,,No\nClass C,R1,T1,,SCI,,,,`, { timeZone: 'America/Sao_Paulo' });
+    const { path, job } = await prepare('offering-creator', `${OFFERINGS}\nClass A,DAT-A,DAT,Data,SCI,2027-1,2027-02-01-08-00,2027-06-30-23-59,\nClass B,BIO-B,T1,Another name,SCI,,,,No\nClass C,R1,T1,,SCI,,,,`, { timeZone: 'America/Sao_Paulo' });
     assert.equal(job.status, 'ready', JSON.stringify(job));
     assert.deepEqual([job.timeZone, job.offeringSummary.total, job.templateSummary.total], ['America/Sao_Paulo', 2, 1]);
     assert.deepEqual((await read(`${path}/results`)).counts, { templates: 1, ready: 2, warnings: 1, out: 1 });

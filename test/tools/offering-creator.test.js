@@ -40,7 +40,7 @@ test('the CSV has nine columns, in any order', () => {
 });
 
 test('a complete row and one with only what is required are ready; an empty Active means active', async () => {
-  const s = setup(), job = await s.plan([{ TemplateName: ' biology ', SemesterCode: '2027-1', StartDate: '2027-02-01 08:00', EndDate: '2027-06-30 23:59', Active: 'no' }, {}, { Active: 'YES' }]);
+  const s = setup(), job = await s.plan([{ TemplateName: ' biology ', SemesterCode: '2027-1', StartDate: '2027-02-01-08-00', EndDate: '2027-06-30-23-59', Active: 'no' }, {}, { Active: 'YES' }]);
   assert.equal(job.status, 'ready');
   const [full, bare, yes] = job.tasks;
   assert.deepEqual([full.TemplateId, full.SemesterId, full.StartDate, full.EndDate, full.IsActive], ['10', '60', '2027-02-01T11:00:00.000Z', '2027-07-01T02:59:00.000Z', false]);
@@ -51,15 +51,9 @@ test('a complete row and one with only what is required are ready; an empty Acti
 });
 
 test('dates are read in the chosen time zone', async () => {
-  const job = await setup().plan([{ StartDate: '2027-02-01 08:00' }], { timeZone: 'America/Manaus' });
+  const job = await setup().plan([{ StartDate: '2027-02-01-08-00' }], { timeZone: 'America/Manaus' });
   assert.equal(job.tasks[0].StartDate, '2027-02-01T12:00:00.000Z');
   assert.throws(() => setup().jobs.create({ csv: csv([{}]), timeZone: 'Mars' }), { code: 'INVALID_DATE' });
-});
-
-test('a date is read without the first zero of the hour, as Google Sheets writes it', async () => {
-  const job = await setup().plan([{ StartDate: '2027-01-01 8:00', EndDate: '2027-12-31 18:00', Active: 'no' }, { StartDate: '2027-01-01 08:00' }, { StartDate: '2027-1-1 8:00' }, { StartDate: '2027-01-01 8:0' }]);
-  assert.deepEqual(job.rows.map(row => row.startsAt ?? row.status), ['2027-01-01T11:00:00.000Z', '2027-01-01T11:00:00.000Z', 'invalid', 'invalid']);
-  assert.deepEqual([job.rows[0].endsAt, job.rows[0].isActive], ['2027-12-31T21:00:00.000Z', false]);
 });
 
 test('every row that cannot be created is left out with its reason', async () => {
@@ -68,8 +62,8 @@ test('every row that cannot be created is left out with its reason', async () =>
     [{ OfferingCode: 'OLD' }, /already exists/], [{ OfferingCode: 'A/B:C' }, /at most 50 characters/], [{ OfferingCode: 'x'.repeat(51) }, /at most 50/],
     [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: 'NOPE' }, /^Department NOPE was not found/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: 'OLD' }, /OLD is not a department/], [{ SemesterCode: '2027-9' }, /^Semester 2027-9 was not found/], [{ SemesterCode: 'SCI' }, /SCI is not a semester/],
     [{ TemplateCode: 'OLD' }, /not a course template/], [{ TemplateCode: 'TPL' }, /TPL does not exist, and the row has no template name/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: '' }, /TPL does not exist, and the row has no department code/], [{ TemplateCode: 'T#1', TemplateName: 'T' }, /TemplateCode can have/],
-    [{ StartDate: '01/02/2027' }, /StartDate "01\/02\/2027" is not in the right format/], [{ StartDate: '2027-02-01' }, /right format/], [{ EndDate: '2027-02-30 08:00' }, /EndDate .* exists/], [{ StartDate: '2027-02-01 24:00' }, /exists/],
-    [{ StartDate: '2027-02-02 08:00', EndDate: '2027-02-02 08:00' }, /after the start/], [{ Active: 'maybe' }, /Yes, No or empty/],
+    [{ StartDate: '01/02/2027' }, /StartDate "01\/02\/2027" is not in the right format/], [{ StartDate: '2027-02-01' }, /right format/], [{ StartDate: '2027-02-01 08:00' }, /Write it as yyyy-mm-dd-hh-mm, such as 2027-02-01-08-00/], [{ StartDate: '2027-02-01-8-00' }, /right format/], [{ EndDate: '2027-02-30-08-00' }, /EndDate .* exists/], [{ StartDate: '2027-02-01-24-00' }, /exists/],
+    [{ StartDate: '2027-02-02-08-00', EndDate: '2027-02-02-08-00' }, /after the start/], [{ Active: 'maybe' }, /Yes, No or empty/],
     [{ OfferingCode: 'TWICE' }, /more than one row/], [{ OfferingCode: 'TWICE' }, /more than one row/], [{ TemplateCode: 'DOWN' }, /DOWN \(HTTP 500\)/], [{ TemplateCode: 'TT' }, /TT belongs to 2/],
   ];
   const s = setup({ units: { DOWN: Object.assign(new Error('x'), { status: 500 }), TT: [{ id: 5, type: 'Course Template' }, { id: 6, type: 'Course Template' }] } }), job = await s.plan([...cases.map(([fields]) => fields), {}]);
