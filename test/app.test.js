@@ -222,11 +222,17 @@ test('Bulk Course Tools', async t => {
     assert.deepEqual((await read(`${path}/results`)).counts, { ready: 2, warnings: 1, out: 1 });
     assert.equal(reoffered.length, 0);
     assert.equal((await send(`${path}/confirm`, { confirmReoffer: true })).status, 202);
+    const copying = await wait(path, ['copiesInProcess']);
+    assert.deepEqual([copying.progress.counts.inProgress, copying.progress.processed], [2, 2]);
+    assert.deepEqual((await read(`${path}/results`)).counts, { progress: 2, out: 1 });
+    assert.equal((await send(`${path}/check-copies`)).status, 202);
     const done = await wait(path, ['completed', 'completedWithErrors']);
     assert.equal(done.status, 'completed', JSON.stringify(await read(`${path}/results`)));
     assert.deepEqual([done.progress.counts.created, done.progress.total, done.progress.percent], [2, 2, 100]);
     assert.deepEqual(reoffered.map(x => [x.source, x.Code, x.Semesters, x.StartDate, x.IsActive]).sort(), [['100', 'RE-A', [301], '2027-02-01T11:00:00.000Z', true], ['100', 'RE-B', null, null, false]]);
     assert.deepEqual((await read(`${path}/results`)).counts, { done: 2, out: 1 });
+    assert.equal(reoffered.length, 2);
+    assert.equal((await send(`${path}/check-copies`)).status, 409); // nothing is left to ask about
     assert.match((await report(path))[1], /"RE-A","Class A","10","T1","Unit 10","2027-1",.*"created","COMPLETE"/);
   });
 
@@ -247,9 +253,12 @@ test('Bulk Course Tools', async t => {
     assert.equal(done.status, 'activated', JSON.stringify(done));
     assert.equal(done.deploymentSummary.submitted, 2);
     assert.deepEqual([active[201], active[202]], [true, true]);
+    assert.deepEqual((await read(`${path}/results`)).counts, { progress: 2, out: 1 });
     assert.equal((await send(`${path}/check-copies`)).status, 202);
     for (let i = 0; i < 100 && (await read(path)).copyCheck?.status !== 'completed'; i++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal((await read(path)).copyCheck.copied, 2);
+    const [listed] = (await read('/jobs?tool=course-deployer')).jobs;
+    assert.deepEqual([listed.copyCheck.copied, listed.copyCheck.problems], [2, 0]);
     const shown = await read(`${path}/results?group=done`);
     assert.deepEqual([shown.counts, shown.items.map(line => line.copy)], [{ done: 2, out: 1 }, ['Copied successfully', 'Copied successfully']]);
     const lines = await report(path);

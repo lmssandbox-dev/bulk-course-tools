@@ -2,7 +2,14 @@
 
 const { HEADERS } = require('./jobs');
 const { targetStatus } = require('./outcomes');
+const { COPIED, OPEN } = require('./copy-check-store');
 const ACTIVE = ['updated', 'unchanged'];
+
+// A replica that was deployed is done when its copy is confirmed, or when a person marked the job as checked.
+function groupOf(copy, job) {
+  if (copy === COPIED || job.status === 'reviewed') return 'done';
+  return !copy || OPEN.includes(copy) ? 'progress' : 'attention';
+}
 
 // One line per CSV row, ordered by source course. See src/jobs/results.js for the groups.
 module.exports = {
@@ -20,7 +27,7 @@ module.exports = {
       if (!finished && (!task.result || task.result.status === 'running' || target.activation?.status === 'running' || (targetStatus(task, target) === 'submitted' && !target.activation))) return { ...line, group: 'waiting', status: 'waiting' };
       const submission = targetStatus(task, target), activated = ACTIVE.includes(target.activation?.status);
       const detail = [task.result?.error?.message, target.deactivation?.error?.message, target.activation?.error?.message].filter(Boolean).join(' ');
-      if (submission === 'submitted') return { ...line, status: activated ? 'deployed' : 'notActivated', detail, group: activated ? 'done' : 'attention' };
+      if (submission === 'submitted') return { ...line, status: activated ? 'deployed' : 'notActivated', detail, group: activated ? groupOf(copy?.status, job) : 'attention' };
       // Deactivated for a deployment that was never accepted: someone has to look at it.
       const inactive = Boolean(target.deactivation?.writeAttempted) && !activated;
       return { ...line, status: submission, inactive, detail, group: 'attention', retry: submission !== 'uncertain' };

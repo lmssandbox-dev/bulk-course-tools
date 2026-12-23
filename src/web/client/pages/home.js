@@ -2,14 +2,14 @@ import { html, nothing } from 'lit';
 import { get } from '../api.js';
 import { dateTime, duration, LANGUAGES, language, setLanguage, t } from '../i18n.js';
 import { alert, header, Page, table } from '../parts.js';
-import { ACTIVE, checkingText, jobStatus } from '../states.js';
+import { ACTIVE, checkingText, isDeployed, jobStatus } from '../states.js';
 import { TOOLS } from '../tools/index.js';
 
 // "468 of 471 courses", or what the preview is doing.
 export function summary(job) {
   const tool = TOOLS[job.tool], { counts, processed, total } = job.progress;
   if (!counts) return ACTIVE.includes(job.status) ? checkingText(job.progress) : '';
-  const done = counts.created ?? counts.updated ?? (job.tool === 'course-copy' ? counts.complete : counts.submitted) ?? 0;
+  const done = isDeployed(job) ? job.copyCheck?.copied ?? 0 : counts.created ?? counts.updated ?? (job.tool === 'course-copy' ? counts.complete : counts.submitted) ?? 0;
   return tool.progress(ACTIVE.includes(job.status) ? processed : done + (counts.unchanged ?? 0), total);
 }
 export const jobColumns = () => [
@@ -45,7 +45,7 @@ class Home extends Page {
     return enabled ? html`<a href="#/${tool.id}">${card}</a>` : html`<div class="off">${card}</div>`;
   }
   render() {
-    const running = (this.jobs ?? []).filter(job => ACTIVE.includes(job.status)), recent = (this.jobs ?? []).filter(job => !ACTIVE.includes(job.status)).slice(0, 5);
+    const running = (this.jobs ?? []).filter(job => ACTIVE.includes(job.status)), recent = (this.jobs ?? []).slice(0, 5);
     return html`
       ${header({ title: t('Bulk Course Tools'), text: t('Work on many Brightspace courses at once from a CSV file.'), actions: html`
         <d2l-dropdown-button-subtle text=${LANGUAGES.find(([id]) => id === language)[1]}><d2l-dropdown-menu><d2l-menu label=${t('Language')} @d2l-menu-item-change=${event => { setLanguage(event.target.value); dispatchEvent(new Event('language-changed')); }}>
@@ -55,7 +55,7 @@ class Home extends Page {
       ${running.map(job => this.#running(job))}
       <section class="stack"><h2 class="d2l-heading-2">${t('Start a new job')}</h2><div class="cards">${Object.values(TOOLS).map(tool => this.#tool(tool))}</div></section>
       <section class="stack"><div class="between"><h2 class="d2l-heading-2">${t('Recent jobs')}</h2><a href="#/reports">${t('See all jobs')}</a></div>
-        ${!this.jobs ? nothing : recent.length ? table(jobColumns(), recent) : html`<p class="d2l-body-compact quiet">${t('No finished jobs yet. Your jobs appear here.')}</p>`}</section>`;
+        ${!this.jobs ? nothing : recent.length ? table(jobColumns(), recent) : html`<p class="d2l-body-compact quiet">${t('No jobs yet. Your jobs appear here.')}</p>`}</section>`;
   }
 }
 customElements.define('bct-home', Home);

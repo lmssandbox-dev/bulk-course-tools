@@ -8,6 +8,8 @@ const { targetStatus } = require('./outcomes');
 const LEASE_MS = 10 * 60 * 1000; // a batch can wait out a rate-limit pause
 const BUSY = ['validating', 'planning', 'queued', 'running'];
 const COPIED = 'Copied successfully';
+// A copy with one of these answers can still end well. The last one was saved by an earlier version.
+const OPEN = ['PENDING', 'PROCESSING', 'Awaiting copy logs', 'Monitoring unavailable', 'Copy logs available — completion unconfirmed'];
 const clean = text => String(text ?? '').replaceAll('\0', '').toWellFormed();
 
 const pendingReplicas = job => job.tasks.flatMap(task => task.targets
@@ -30,9 +32,10 @@ function createCopyCheckStore({ database, namespace, now = Date.now }) {
     async summary(jobId) {
       const { rows: [row] } = await database.query(
         `SELECT c.status, c.processed, c.total, c.last_batch_at,
-                (SELECT count(*) FROM tool_deployer_copy_result r WHERE r.job_id = c.job_id AND r.status = $2) AS copied
-           FROM tool_deployer_copy_check c WHERE c.job_id = $1`, [jobId, COPIED]);
-      return row ? { status: row.status, processed: row.processed, total: row.total, copied: row.copied, lastCheckedAt: row.last_batch_at?.toISOString() ?? null } : null;
+                (SELECT count(*) FROM tool_deployer_copy_result r WHERE r.job_id = c.job_id AND r.status = $2) AS copied,
+                (SELECT count(*) FROM tool_deployer_copy_result r WHERE r.job_id = c.job_id AND r.status <> $2 AND r.status <> ALL($3)) AS problems
+           FROM tool_deployer_copy_check c WHERE c.job_id = $1`, [jobId, COPIED, OPEN]);
+      return row ? { status: row.status, processed: row.processed, total: row.total, copied: row.copied, problems: row.problems, lastCheckedAt: row.last_batch_at?.toISOString() ?? null } : null;
     },
     // job: loaded and attached. False when the deployment is still running or has nothing to check.
     async request(job) {
@@ -88,4 +91,4 @@ function createCopyCheckStore({ database, namespace, now = Date.now }) {
   };
 }
 
-module.exports = { createCopyCheckStore, COPIED };
+module.exports = { createCopyCheckStore, COPIED, OPEN };

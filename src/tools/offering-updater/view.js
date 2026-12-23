@@ -22,13 +22,15 @@ function before({ key, from }, zone) {
 // What a part of an offering came to. In a finished job nothing is still running.
 function partState({ result }, finished) {
   if (!result) return finished ? { status: 'notAttempted', detail: '' } : null;
-  if (['running', 'PENDING', 'PROCESSING'].includes(result.status)) return finished ? { status: 'uncertain', detail: 'No clear answer from Brightspace. Look at the course there first.' } : null;
+  if (['PENDING', 'PROCESSING'].includes(result.status)) return finished ? { copying: true } : null;
+  if (result.status === 'running') return finished ? { status: 'uncertain', detail: 'No clear answer from Brightspace. Look at the course there first.' } : null;
   return { status: result.status, detail: result.message ?? '', said: result.said ?? '' };
 }
 function results(task, finished) {
   const states = task.parts.map(part => ({ keys: part.keys, ...partState(part, finished) }));
-  if (states.some(state => !state.status)) return { group: 'waiting', status: 'waiting' };
-  const changed = states.filter(state => state.status === 'updated').flatMap(state => state.keys), problems = states.filter(state => state.status !== 'updated');
+  if (states.some(state => !state.status && !state.copying)) return { group: 'waiting', status: 'waiting' };
+  const changed = states.filter(state => state.status === 'updated').flatMap(state => state.keys), problems = states.filter(state => !state.copying && state.status !== 'updated'), copying = states.filter(state => state.copying).flatMap(state => state.keys);
+  if (copying.length) return { group: 'progress', status: 'PROCESSING', changed, problems, copying };
   if (!problems.length) return { group: 'done', status: 'updated', changed, problems };
   const is = name => problems.some(state => state.status === name);
   return { group: 'attention', status: changed.length ? 'partly' : is('uncertain') ? 'uncertain' : is('failed') ? 'failed' : 'notAttempted', changed, problems };

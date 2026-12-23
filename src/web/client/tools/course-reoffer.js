@@ -59,7 +59,7 @@ export default {
   columnsBefore: () => note(t('One row makes one new offering.'), t('To re-offer a source course several times, repeat its code in several rows.')),
   columnsAfter: () => note(t('There is no template or department column.'), t('Each new offering goes into the course template of its source course.')),
   help: ['The file is checked first. You see which rows are ready, and which are left out and why.', 'Every re-offering is a new course. Existing offerings and the source course are not changed.', 'An offering code that already exists is left out.',
-    'Dates have one format, yyyy-mm-dd-hh-mm, and are read in the time zone you choose. A row with any other format is left out.', 'Brightspace makes the offering first and copies the content after that. The app follows both.',
+    'Dates have one format, yyyy-mm-dd-hh-mm, and are read in the time zone you choose. A row with any other format is left out.', 'Brightspace makes the offering first and copies the content after that. You can leave the page and come back: Check copies now asks Brightspace how the copies ended.',
     'Due dates and other activity dates arrive as they are in the source course. Use Set activity dates to change them.', 'To replace the content of offerings that already exist, use Deploy source to replicas.'],
   settings: () => html`<bct-reoffer-settings></bct-reoffer-settings>`, settingsBesideColumns: true,
   confirmation: 'confirmReoffer',
@@ -80,22 +80,17 @@ export default {
     }),
   },
   running: total => count(total, 'Creating {0} re-offering', 'Creating {0} re-offerings'),
-  // Two bars, because Brightspace copies the content after it made the offering.
-  work({ reofferSummary: s }, left) {
-    const bar = (label, value) => html`<d2l-progress label=${label} value=${value} max=${s.total}></d2l-progress>`, copied = s.ready + s.copyProblems;
-    return html`${bar(t('Offerings created: {0} of {1}', number(s.created), number(s.total)), s.created)}${bar([t('Content copied by Brightspace: {0} of {1}', number(copied), number(s.total)), left].filter(Boolean).join(', '), copied)}
-      <div class="stats">${stat(s.ready, t('Ready to use'))}${stat(s.copying, t('Content being copied'))}${stat(s.failed + s.uncertain + s.notAttempted + s.copyProblems, t('Needs attention'))}${stat(s.waiting, t('Waiting'))}</div>`;
-  },
   stopText: 'Offerings that were already created stay in Brightspace, and their content is still copied. Nothing new is started.',
-  finished: (c, total) => t('{0} of {1} re-offerings are ready to use', number(c.done), number(total)),
+  finished: (c, total) => (c.progress ? t('Brightspace is copying into {0} of {1} re-offerings', number(c.progress), number(total)) : t('{0} of {1} re-offerings are ready to use', number(c.done), number(total))),
   finishedText({ reofferSummary: { failed = 0, uncertain = 0, notAttempted = 0, copyProblems = 0 } = {} }) {
     const bad = failed + uncertain + notAttempted + copyProblems;
     return bad ? count(bad, '{0} needs attention.', '{0} need attention.') : '';
   },
   progress: (done, total) => t('{0} of {1} offerings', number(done), number(total)),
-  labels: { done: 'Ready to use', waiting: 'Waiting', warnings: 'Warnings' },
+  labels: { done: 'Ready to use', made: 'Created', progress: 'Copying in Brightspace', waiting: 'Waiting', warnings: 'Warnings' },
   lines: (phase, job, group) => (COLUMNS[group] ?? COLUMNS[phase])(job).map(column => ({ ...column, title: t(column.title) })),
   next: { text: 'Re-offer more source courses', href: '#/course-reoffer' },
   other: { text: 'Set activity dates', href: '#/activity-dates' },
+  actions: job => (job.reofferSummary?.copying ? [{ action: 'check-copies', text: 'Check copies now', icon: 'tier1:refresh' }] : []),
   hasCopies: job => job.reofferSummary?.created > 0,
 };

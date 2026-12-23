@@ -7,7 +7,7 @@ const STALLED_MS = 3 * 60 * 1000;
 // clocks: the tool's timers, [preview, execution, copy check].
 function jobProgress(job, tool, time = Date.now()) {
   const planning = !job.confirmedAt;
-  const checking = job.operation === 'check';
+  const checking = job.operation === 'check' && ['queued', 'running'].includes(job.status);
   const prefix = tool.jobs.timers[planning ? 0 : checking && tool.jobs.timers[2] ? 2 : 1];
   const counts = planning ? null : tool.counts(job);
   const processed = planning ? Number(job.progress?.processed) || 0 : counts.processed;

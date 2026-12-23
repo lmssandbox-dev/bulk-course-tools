@@ -72,7 +72,7 @@ function createJobRoutes({ engine, store, tools, now = Date.now }) {
       fileName: typeof file === 'string' ? file.replaceAll('\0', '').slice(0, 255) : undefined,
       offset: whole(req.query.offset, 0, 1e6), limit: whole(req.query.limit, 25, 100) || 25,
     });
-    res.json({ total, jobs: jobs.map(present) });
+    res.json({ total, jobs: await Promise.all(jobs.map(async job => ({ ...present(job), ...await tools[job.tool].extraStatus?.(job) }))) });
   });
 
   routes.post('/tools/:tool/jobs', ...upload, async (req, res) => {

@@ -8,19 +8,20 @@
 //   PENDING, PROCESSING        Brightspace is copying
 //   COMPLETE                   the offering is ready to use
 //   COMPLETE_WITH_ERRORS, FAILED, CANCELLED
-//   UNCONFIRMED                the job ended before the copy did
+//   UNCONFIRMED                only in jobs of an earlier version, which waited for the copies
+// The job ends when every offering is created. Its status is then 'copiesInProcess', and the copies are
+// asked about when someone selects "Check copies now" (see ../copy-check.js).
 
 const { pool } = require('../../shared/pool');
 const { DEFAULT_ZONE, validateZone } = require('../../shared/time-zone');
 const { NOT_A_SEMESTER, typeOf, isSending } = require('../offering-creator/jobs');
+const { runCheck } = require('../copy-check');
 const { HEADERS, parseReofferCsv, readRow } = require('./csv');
 
 const WORKERS = 8, CONFIRM_WITHIN_MS = 30 * 60 * 1000, PROGRESS_MS = 1000;
 const MAX_PROBLEMS = 5;                    // in a row, before the job starts nothing new
-const WATCHERS = 2;                        // copies asked about at a time while offerings are still being created
-const TURN_MS = 2000, FIRST_CHECK_MS = 4000, MAX_CHECK_MS = 60000; // each copy is asked about less and less often
 const LOOKUPS = 3, LOOKUP_MS = 2000;       // after an unclear answer, how often the new code is looked for
-const QUIET_MS = 10 * 60 * 1000;           // nothing was created and no copy has ended for this long: stop waiting
+const LISTED_WITHIN_MS = 10 * 60 * 1000;   // a copy that is not in the copy logs after this long gets a note
 const CLOCK_MARGIN_MS = 60 * 60 * 1000;    // the clock of Brightspace may be behind ours
 
 const COPYING = ['WAITING', 'PENDING', 'PROCESSING'];
@@ -30,6 +31,7 @@ const COPY_MESSAGES = {
   FAILED: 'The offering was created, but Brightspace could not copy the content. See Copy Course History in Brightspace.',
   CANCELLED: 'The offering was created, but the copy of the content was cancelled in Brightspace.',
 };
+const NOT_LISTED = 'The offering was created, but the copy of its content is not in the records of Brightspace yet. See Copy Course History in Brightspace.';
 
 // Counts shown while a job runs, so a page never has to load every row.
 function summarize(job) {
@@ -82,11 +84,11 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
   }
 
   return {
-    timers: ['step2', 'step3'], summarize,
+    timers: ['step2', 'step3', 'copyCheck'], summarize,
     create: ({ csv, timeZone = DEFAULT_ZONE }) => ({ timeZone: validateZone(timeZone), rows: parseReofferCsv(csv) }),
 
-    // A preview starts over from the saved rows. A confirmed job continues: it asks again about the
-    // copies, and a creation with an unclear outcome is never sent again.
+    // A preview starts over from the saved rows. A confirmed job continues, and a creation
+    // with an unclear outcome is never sent again.
     interrupt(job) {
       const planning = job.status === 'planning';
       for (const task of job.tasks) if (isSending(task.result)) task.result = { status: 'uncertain', message: 'Creation outcome is unconfirmed after interruption. Inspect Brightspace; the request was not repeated.' };
@@ -145,76 +147,57 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
     },
 
     async execute(job, { save, renew, isCancelled }) {
-      const startedAt = now(), open = new Map(); // open: index of a task -> when to ask about its copy
-      let creating = true, broken = null, movedAt = startedAt;
-      job.step3ElapsedMs = Number(job.step3ElapsedMs) || 0; job.step3StartedAt = job.step3ProgressAt = startedAt;
       const record = (index, result) => { job.tasks[index].result = result; job.step3ProgressAt = now(); return save(job, { tasks: [index] }); };
-      const follow = index => open.set(index, { at: now() + FIRST_CHECK_MS, wait: FIRST_CHECK_MS });
-      job.tasks.forEach((task, index) => { if (isCopying(task.result)) follow(index); }); // from before an interruption
+      const finish = async () => {
+        const cancelled = await isCancelled(true);
+        // Copies that Brightspace has started go on after a stop, so they can still be asked about.
+        if (cancelled) { job.cancelRequestedAt ??= now(); job.message = 'Cancelled. Courses already created stay in Brightspace.'; }
+        job.status = job.tasks.some(({ result }) => isCopying(result)) ? 'copiesInProcess' : cancelled ? 'cancelled' : job.tasks.every(({ result }) => result?.copy?.status === 'COMPLETE') ? 'completed' : 'completedWithErrors';
+      };
 
-      async function createAll() {
-        let stop = false, problems = 0;
-        await pool(job.tasks, WORKERS, async (task, index) => {
-          if (task.result) return;
-          // Nothing was sent for these, so the last save stores them.
-          if (stop || problems >= MAX_PROBLEMS || await isCancelled()) { task.result = { status: 'notAttempted', message: 'Not started because processing was stopped.' }; return; }
-          await renew();
-          const sentAt = now();
-          await record(index, { status: 'uncertain', submissionIntent: true, message: 'Creation outcome unconfirmed. Check Brightspace before retrying.' });
-          const { orgUnitId: answered, fatal, problem, ...result } = await client.reoffer(task, () => renew());
-          const orgUnitId = answered ?? (result.status === 'uncertain' ? await findCreated(task) : null);
-          if (orgUnitId) {
-            problems = 0; movedAt = now();
-            await record(index, { status: 'created', submissionAttempted: true, CreatedOrgUnitId: orgUnitId, said: result.said, foundByCode: !answered, sentAt, copy: { status: 'WAITING' } });
-            follow(index);
-            return;
+      if (job.operation === 'check') {
+        const open = [...job.tasks.keys()].filter(index => isCopying(job.tasks[index].result));
+        await runCheck(job, open, { pool, workers: WORKERS, now, renew, ask: async (index, counted) => {
+          const { SourceId, result } = job.tasks[index], since = result.sentAt - CLOCK_MARGIN_MS;
+          let { status, copyId } = result.copy, message, log;
+          try {
+            copyId ??= await client.findCopy(SourceId, result.CreatedOrgUnitId, since) ?? undefined;
+            if (copyId) status = await client.readCopy(result.CreatedOrgUnitId, copyId);
+            else if (now() - result.sentAt >= LISTED_WITHIN_MS) message = NOT_LISTED;
+          } catch (error) {
+            if (error.persistenceFailure) throw error;
+            message = 'Status check unavailable. Saved results retained; try checking again.';
           }
-          stop ||= Boolean(fatal);
-          if (problem) problems++;
-          await record(index, { ...result, submissionIntent: result.status === 'uncertain', submissionAttempted: Boolean(result.submissionAttempted) });
-        }, async () => !broken);
+          // The status says only that there were errors. Without the messages the outcome stays the same.
+          if (COPY_MESSAGES[status]) try { log = await client.readLog(SourceId, result.CreatedOrgUnitId, copyId, since); } catch (error) { if (error.persistenceFailure) throw error; }
+          counted();
+          await record(index, { ...result, copy: { status, copyId, message: COPY_MESSAGES[status] ?? message, ...log } });
+        } });
+        return finish();
       }
 
-      async function askAbout(index) {
-        const { SourceId, result } = job.tasks[index], turn = open.get(index);
-        let { status, copyId } = result.copy;
-        try {
-          copyId ??= await client.findCopy(SourceId, result.CreatedOrgUnitId, result.sentAt - CLOCK_MARGIN_MS) ?? undefined;
-          if (copyId) status = await client.readCopy(result.CreatedOrgUnitId, copyId);
-        } catch (error) { if (error.persistenceFailure) throw error; } // asked again later
-        if (!COPYING.includes(status)) { open.delete(index); movedAt = now(); }
-        else { turn.wait = Math.min(MAX_CHECK_MS, turn.wait * 1.5); turn.at = now() + turn.wait; }
-        if (status === result.copy.status && copyId === result.copy.copyId) return;
-        let log;
-        // The status says only that there were errors. Without the messages the outcome stays the same.
-        if (COPY_MESSAGES[status]) try { log = await client.readLog(SourceId, result.CreatedOrgUnitId, copyId, result.sentAt - CLOCK_MARGIN_MS); } catch (error) { if (error.persistenceFailure) throw error; }
-        await record(index, { ...result, copy: { status, copyId, message: COPY_MESSAGES[status], ...log } });
-      }
-      // Copies are followed while other offerings are still being created.
-      async function followAll() {
-        while (!broken && (creating || open.size)) {
-          const cancelled = await isCancelled(!creating);
-          if (!creating && (cancelled || now() - movedAt >= QUIET_MS)) {
-            for (const index of [...open.keys()]) {
-              const { result } = job.tasks[index];
-              await record(index, { ...result, copy: { ...result.copy, status: 'UNCONFIRMED', message: result.copy.copyId ? 'Brightspace had not finished copying the content when this job ended. See Copy Course History in Brightspace.' : 'The offering was created, but the copy of its content was not in the records of Brightspace when this job ended. See Copy Course History in Brightspace.' } });
-            }
-            return;
-          }
-          if (!cancelled) await pool([...open.keys()].filter(index => open.get(index).at <= now()), creating ? WATCHERS : WORKERS, askAbout, async () => !broken);
-          await renew();
-          if (!creating) { job.step3ProgressAt = now(); await save(job, { tasks: [] }); } // the page sees that the job is alive
-          if (creating || open.size) await delay(TURN_MS);
+      const startedAt = now();
+      let stop = false, problems = 0;
+      job.step3ElapsedMs = Number(job.step3ElapsedMs) || 0; job.step3StartedAt = job.step3ProgressAt = startedAt;
+      await pool(job.tasks, WORKERS, async (task, index) => {
+        if (task.result) return;
+        // Nothing was sent for these, so the last save stores them.
+        if (stop || problems >= MAX_PROBLEMS || await isCancelled()) { task.result = { status: 'notAttempted', message: 'Not started because processing was stopped.' }; return; }
+        await renew();
+        const sentAt = now();
+        await record(index, { status: 'uncertain', submissionIntent: true, message: 'Creation outcome unconfirmed. Check Brightspace before retrying.' });
+        const { orgUnitId: answered, fatal, problem, ...result } = await client.reoffer(task, () => renew());
+        const orgUnitId = answered ?? (result.status === 'uncertain' ? await findCreated(task) : null);
+        if (orgUnitId) {
+          problems = 0;
+          await record(index, { status: 'created', submissionAttempted: true, CreatedOrgUnitId: orgUnitId, said: result.said, foundByCode: !answered, sentAt, copy: { status: 'WAITING' } });
+          return;
         }
-      }
-      // When one of the two cannot save its progress, the other stops as well before the job does.
-      const together = work => work.catch(error => { broken ??= error; });
-      await Promise.all([together(createAll()).finally(() => { creating = false; }), together(followAll())]);
-      if (broken) throw broken;
-
-      if (await isCancelled(true)) {
-        job.status = 'cancelled'; job.message = 'Cancelled. Courses already created stay in Brightspace.';
-      } else job.status = job.tasks.every(({ result }) => result.copy?.status === 'COMPLETE') ? 'completed' : 'completedWithErrors';
+        stop ||= Boolean(fatal);
+        if (problem) problems++;
+        await record(index, { ...result, submissionIntent: result.status === 'uncertain', submissionAttempted: Boolean(result.submissionAttempted) });
+      });
+      await finish();
       job.step3ElapsedMs += Math.max(0, now() - startedAt); job.step3StartedAt = null; job.step3ProgressAt = now();
     },
   };

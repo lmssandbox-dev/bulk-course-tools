@@ -31,7 +31,10 @@ function setup({ client = {}, copies = () => ['PROCESSING', 'COMPLETE'] } = {}) 
   const plan = async (rows, fields = {}) => { const job = { tool: 'course-reoffer', status: 'planning', tasks: [], ...jobs.create({ csv: csv(rows), ...fields }) }; await jobs.plan(job); jobs.summarize(job); return job; };
   const confirmed = async rows => Object.assign(await plan(rows), { status: 'running', confirmedAt: 1 });
   const run = async (job, ...more) => { await jobs.execute(job, ...more); jobs.summarize(job); return job; };
-  return { jobs, plan, confirmed, run, site, sent, asked, states, elapsed: () => time - START };
+  const check = async (job, ...more) => { job.operation = 'check'; return run(job, ...more); };
+  // Creates the offerings, then asks about the copies until each one has ended.
+  const finish = async (job, times = 5) => { await run(job); while (job.status === 'copiesInProcess' && times--) await check(job); return job; };
+  return { jobs, plan, confirmed, run, check, finish, wait: ms => { time += ms; }, site, sent, asked, states };
 }
 
 test('the CSV has seven columns, in any order', () => {
@@ -71,10 +74,15 @@ test('an end date in the past is a warning', async () => {
   assert.deepEqual(view(job, { finished: false }).map(line => [line.group, line.also, line.warnings?.[0].type]), [['ready', 'warnings', 'ended'], ['ready', undefined, undefined]]);
 });
 
-test('an offering is ready only when its content is copied', async () => {
-  const seen = [], s = setup({ copies: task => ({ 'NEW-1': [null, 'PENDING', 'COMPLETE'], 'NEW-2': ['COMPLETE_WITH_ERRORS'], 'NEW-3': ['FAILED'], 'NEW-4': ['COMPLETE'] })[task.Code] }), job = await s.confirmed([{}, {}, {}, {}]);
-  await s.run(job, async () => { s.jobs.summarize(job); seen.push(job.reofferSummary.copying); });
-  assert.ok(Math.max(...seen) > 0);
+test('the job ends when the offerings exist, and an offering is ready only when its content is copied', async () => {
+  const s = setup({ copies: task => ({ 'NEW-1': [null, 'PENDING', 'COMPLETE'], 'NEW-2': ['COMPLETE_WITH_ERRORS'], 'NEW-3': ['FAILED'], 'NEW-4': ['COMPLETE'] })[task.Code] }), job = await s.run(await s.confirmed([{}, {}, {}, {}]));
+  assert.deepEqual([job.status, job.reofferSummary.created, job.reofferSummary.copying, job.reofferSummary.ready], ['copiesInProcess', 4, 4, 0]);
+  assert.deepEqual(view(job, { finished: true }).map(line => [line.group, line.content]), Array(4).fill(['progress', 'WAITING']));
+  assert.equal(buildReport(job, { only: 'failed' }).csv.split('\r\n').length, 1);
+  await s.check(job);
+  assert.deepEqual([job.status, job.reofferSummary.copying, job.copyCheckProgress], ['copiesInProcess', 1, { processed: 4, total: 4 }]);
+  await s.check(job); await s.check(job);
+  assert.equal(s.sent.length, 4);
   assert.equal(job.status, 'completedWithErrors');
   const { created, ready, copyProblems, copying, waiting } = job.reofferSummary;
   assert.deepEqual([created, ready, copyProblems, copying, waiting], [4, 2, 2, 0, 0]);
@@ -85,22 +93,25 @@ test('an offering is ready only when its content is copied', async () => {
   assert.match(buildReport(job).csv, /"COMPLETE_WITH_ERRORS",.*"Started \| Rubrics failed"/);
   assert.equal(buildReport(job, { only: 'failed' }).csv.split('\r\n').length, 3);
   assert.match(buildReport(job).csv, /"TPL","Science",.*"created","FAILED"/);
-  assert.equal((await setup().run(await setup().confirmed([{}]))).status, 'completed');
+  assert.equal((await setup().finish(await setup().confirmed([{}]))).status, 'completed');
 });
 
-test('a copy that never ends, or never appears, does not hold the job for ever', async () => {
-  const s = setup({ copies: task => (task.Code === 'NEW-1' ? ['PROCESSING'] : [null]) }), job = await s.run(await s.confirmed([{}, {}]));
-  assert.ok(s.elapsed() >= 10 * 60000 && s.elapsed() < 12 * 60000, String(s.elapsed()));
-  assert.deepEqual(job.tasks.map(task => task.result.copy.status), ['UNCONFIRMED', 'UNCONFIRMED']);
-  assert.match(job.tasks[0].result.copy.message, /had not finished/);
-  assert.match(job.tasks[1].result.copy.message, /not in the records/);
-  assert.equal(job.status, 'completedWithErrors');
+test('a copy that is not listed after a while gets a note, and can still be asked about', async () => {
+  const s = setup({ copies: () => [null] }), job = await s.finish(await s.confirmed([{}]), 1);
+  assert.equal(job.tasks[0].result.copy.message, undefined);
+  s.wait(11 * 60000); await s.check(job);
+  assert.match(job.tasks[0].result.copy.message, /not in the records of Brightspace yet/);
+  assert.equal(job.status, 'copiesInProcess');
+  s.states.set('901', ['COMPLETE']); await s.check(job);
+  assert.deepEqual([job.status, job.tasks[0].result.copy.message], ['completed', undefined]);
 });
 
 test('a problem while asking about a copy is not its end', async () => {
   let calls = 0;
-  const s = setup({ client: { readCopy: async () => { if (++calls < 3) throw Object.assign(new Error('x'), { status: 500 }); return 'COMPLETE'; } } });
-  assert.equal((await s.run(await s.confirmed([{}]))).status, 'completed');
+  const s = setup({ client: { readCopy: async () => { if (++calls < 3) throw Object.assign(new Error('x'), { status: 500 }); return 'COMPLETE'; } } }), job = await s.finish(await s.confirmed([{}]), 1);
+  assert.match(job.tasks[0].result.copy.message, /Status check unavailable/);
+  await s.check(job); await s.check(job);
+  assert.equal(job.status, 'completed');
 });
 
 test('problems in a row stop the job, single ones do not; an ended session stops it at once', async () => {
@@ -119,7 +130,7 @@ test('after an unclear answer the new offering is looked for, and never asked fo
   let sent = 0;
   const appears = { 'NEW-1': { id: 901, name: 'A class' }, 'NEW-2': { id: 902, name: 'Of someone else' }, 'NEW-3': { id: 903, type: 'Course Template', name: 'A class' } };
   const s = setup({ client: { reoffer: async task => { sent++; if (appears[task.Code]) s.site[task.Code] = appears[task.Code]; return { ...unclear }; }, findCopy: async () => '5', readCopy: async () => 'COMPLETE' } });
-  const job = await s.run(await s.confirmed([{}, {}, {}, {}]));
+  const job = await s.finish(await s.confirmed([{}, {}, {}, {}]));
   assert.equal(sent, 4);
   assert.deepEqual(job.tasks.map(({ result }) => [result.status, result.CreatedOrgUnitId, result.copy?.status]), [['created', '901', 'COMPLETE'], ['uncertain', undefined, undefined], ['uncertain', undefined, undefined], ['uncertain', undefined, undefined]]);
   assert.equal(view(job, { finished: true })[3].said, 'HTTP 200: {}');
@@ -127,35 +138,37 @@ test('after an unclear answer the new offering is looked for, and never asked fo
   assert.deepEqual(view(job, { finished: true }).map(line => line.foundByCode), [true, undefined, undefined, undefined]);
 });
 
-test('after an interruption copies are followed again and nothing sent is repeated', async () => {
+test('after an interruption copies can be asked about and nothing sent is repeated', async () => {
   const s = setup(), job = await s.confirmed([{}, {}, {}]);
   s.states.set('71', ['COMPLETE']);
   job.tasks[0].result = { status: 'created', CreatedOrgUnitId: '71', sentAt: START, copy: { status: 'PROCESSING', copyId: '5' } };
   job.tasks[1].result = { status: 'uncertain', submissionIntent: true };
   s.jobs.interrupt(job);
   assert.equal(job.status, 'queued');
-  await s.run(job);
+  await s.finish(job);
   assert.deepEqual(s.sent, ['NEW-3']);
   assert.deepEqual(job.tasks.map(task => [task.result.status, task.result.copy?.status]), [['created', 'COMPLETE'], ['uncertain', undefined], ['created', 'COMPLETE']]);
   assert.deepEqual(view(job, { finished: true }).map(line => line.retry), [false, false, false]);
 });
 
-test('cancelling starts nothing new and stops waiting for the copies', async () => {
+test('cancelling starts nothing new, and copies that were started can still be asked about', async () => {
   const s = setup(), job = await s.confirmed([{}, {}]);
   await s.run(job, undefined, undefined, async () => true);
   assert.deepEqual([job.status, s.sent, job.tasks.map(task => task.result.status)], ['cancelled', [], ['notAttempted', 'notAttempted']]);
-  const late = setup({ copies: () => ['PROCESSING'] }), other = await late.confirmed([{}]);
-  await late.run(other, undefined, undefined, async () => late.elapsed() > 20000);
-  assert.deepEqual([other.status, other.tasks[0].result.copy.status], ['cancelled', 'UNCONFIRMED']);
-  assert.ok(late.elapsed() < 60000);
+  const late = setup({ copies: () => ['COMPLETE'] }), other = await late.confirmed([{}]);
+  await late.run(other, undefined, undefined, async () => late.sent.length > 0);
+  assert.equal(other.status, 'copiesInProcess');
+  assert.ok(other.cancelRequestedAt);
+  await late.check(other);
+  assert.equal(other.reofferSummary.ready, 1);
 });
 
-test('when progress cannot be saved, nothing is sent and both halves of the job stop', async () => {
+test('when progress cannot be saved, nothing is sent and the job stops', async () => {
   const lost = Object.assign(new Error('gone'), { persistenceFailure: true }), s = setup(), job = await s.confirmed([{}]);
   await assert.rejects(s.jobs.execute(job, async () => { throw lost; }), { persistenceFailure: true });
   assert.deepEqual(s.sent, []);
   const copying = setup({ client: { findCopy: async () => { throw lost; } } });
-  await assert.rejects(copying.jobs.execute(await copying.confirmed([{}])), { persistenceFailure: true });
+  await assert.rejects(copying.finish(await copying.confirmed([{}])), { persistenceFailure: true });
 });
 
 test('the client sends what D2L documents and tells a refusal from an unclear answer', async () => {
