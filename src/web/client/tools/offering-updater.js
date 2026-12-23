@@ -99,7 +99,7 @@ export default {
   running: total => count(total, 'Updating {0} course offering', 'Updating {0} course offerings'),
   runningAfter({ updateSummary: { copies = {} } = {} }) {
     const done = copies.done + copies.bad;
-    return copies.total ? html`<d2l-progress size="small" label=${t('Homepages and navigation bars: {0} of {1} courses copied', number(done), number(copies.total))} value=${done} max=${copies.total}></d2l-progress>` : nothing;
+    return copies.total ? html`<d2l-progress label=${t('Homepages and navigation bars: {0} of {1} courses copied', number(done), number(copies.total))} value=${done} max=${copies.total}></d2l-progress>` : nothing;
   },
   finished: (c, total) => t('{0} of {1} offerings were updated', number(c.done), number(total)),
   finishedText({ updateSummary: { partly = 0, failed = 0, uncertain = 0, notAttempted = 0 } = {} }) {
