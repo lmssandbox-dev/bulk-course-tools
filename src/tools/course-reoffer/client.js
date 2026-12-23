@@ -11,6 +11,7 @@ const REJECTED = [400, 401, 403, 429];
 const STATES = ['PENDING', 'PROCESSING', 'COMPLETE', 'COMPLETE_WITH_ERRORS', 'FAILED', 'CANCELLED'];
 
 // D2L documents the answer only as "a JSON block containing the org unit ID", without its field.
+// A real site answered HTTP 200 with {"orgUnitId":9802} (2026-12-23).
 function newId(data) {
   if (data === null || typeof data !== 'object') return id(data);
   return id(Object.entries(data).find(([key]) => /^(orgunitid|identifier)$/i.test(key))?.[1]);

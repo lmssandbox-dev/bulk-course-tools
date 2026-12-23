@@ -60,7 +60,7 @@ const routes = {
     if (!data.IsActive) inactive.add(String(nextId));
     parents.set(String(nextId), new Set([...parentsOf(id)].filter(parent => parent !== '30').concat((data.Semesters ?? []).map(String))));
     filling.set(String(nextId), { copyId: 50000 + nextId, at: Date.now(), end: /ERRORS/.test(data.Code) ? 'COMPLETE_WITH_ERRORS' : 'COMPLETE' });
-    return { OrgUnitId: nextId };
+    return { orgUnitId: nextId };
   },
   [`GET ${le}/ccb/logs`]: ({ query }) => (filling.has(query.get('destinationOrgUnitId')) ? { Next: null, Objects: Date.now() - filling.get(query.get('destinationOrgUnitId')).at < 3000 ? [] : [{ CopyCourseJobId: filling.get(query.get('destinationOrgUnitId')).copyId, Message: 'Course copy started' }, ...(filling.get(query.get('destinationOrgUnitId')).end === 'COMPLETE' ? [] : [{ CopyCourseJobId: filling.get(query.get('destinationOrgUnitId')).copyId, Message: 'Error: Rubrics could not be copied' }])] } : { Next: null, Objects: [{ CopyCourseJobId: 5, Message: `All data copied successfully from orgUnitId: ${query.get('sourceOrgUnitId')} to orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
   [`GET ${lp}/organization/info`]: () => ({ Identifier: '1', Name: 'Demo site', TimeZone: 'America/Sao_Paulo' }),
