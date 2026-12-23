@@ -73,7 +73,8 @@ function createLti(config, { pool }) {
     requireLaunch: requireLaunch(provider, allowed), // sets req.lti (see context.js)
     async start() {
       await provider.listen({ silent: true });
-      await ensurePlatform(provider, config.platform);
+      if (config.platform.clientId) await ensurePlatform(provider, config.platform);
+      else console.warn('[lti] LTI_CLIENT_ID is missing: Brightspace cannot open the tool yet. Register it in LTI Advantage first.');
       console.log(`[lti] listening on port ${config.port} (/lti/login, /lti/launch, /lti/keys)`);
     },
     stop: () => provider.close(),

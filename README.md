@@ -95,10 +95,13 @@ Node 24 is needed.
 
 ## Put it on Render and Neon
 
-1. **Neon:** create a project and copy the *pooled* connection string.
+The tool needs an address before Brightspace can register it, so it starts without the Brightspace ids.
+
+1. **Neon:** create a project in AWS US East 1 (N. Virginia), next to the Render service, and copy the
+   *pooled* connection string.
 2. **Key:** run `npm run make-key`. The result is `D2L_PRIVATE_KEY`. Keep it secret.
-3. **Render:** New > Blueprint, choose this repository, and fill in the values it asks for.
-   `.env.example` says where each one comes from. `D2L_CLIENT_ID` can be empty at first.
+3. **Render:** New > Blueprint, choose this repository, and fill in the three values it asks for:
+   `DATABASE_URL`, `LTI_PLATFORM_URL` (your Brightspace site) and `D2L_PRIVATE_KEY`.
 4. **Brightspace, LTI Advantage:** register the tool with
 
    | Field | Value |
@@ -106,17 +109,20 @@ Node 24 is needed.
    | Domain | `https://<host>` |
    | Redirect URL | `https://<host>/lti/launch` |
    | OpenID Connect Login URL | `https://<host>/lti/login` |
+   | Target Link URI | `https://<host>/lti/launch` |
    | Keyset URL | `https://<host>/lti/keys` |
 
-   Then make a deployment and a link to `https://<host>/lti/launch`.
+   Turn on *Send Institution Role*, so that administrators are recognized. Then make a deployment with
+   *User Information* and *Org Unit Information*, and a link to `https://<host>/lti/launch`.
 5. **Brightspace, OAuth 2.0:** register a *Client Credentials* app with the JWKS URL
-   `https://<host>/d2l-api/jwks`, the scopes below and a service user. Put its Client ID in
+   `https://<host>/d2l-api/jwks`, the scopes below and a service user.
+6. **Render, Environment page of the service:** add `LTI_CLIENT_ID`, `LTI_DEPLOYMENT_ID` and
    `D2L_CLIENT_ID`.
 
 Good to know:
 
-- Render's free service sleeps after 15 minutes without visits. A job that is running then waits, and
-  goes on from its last saved step at the next visit. Use a paid plan for large jobs.
+- `render.yaml` asks for Render's smallest paid plan. The free one sleeps after 15 minutes without
+  visits. A job that is running then waits, and goes on from its last saved step at the next visit.
 - Large jobs take time, because Brightspace is asked gently. With 5,000 rows on a simulated Brightspace:
   Course Creator 7 minutes, Course Copy 7, Course Deployer about 15, Activity Dates about 30 with three
   activities per course. Most of Deployer's time goes into making each replica inactive and active again,
