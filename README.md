@@ -108,7 +108,8 @@ logs and asks for its status, so an offering is only called ready when its conte
 to a re-offer is unclear, the job looks for the new code instead of sending the request again. It stops
 waiting when nothing has moved for ten minutes. The dates of activities arrive as they are in the Source
 Course. The service user needs the permissions *See Source Courses Tab*, *Can Re-offer Courses* and *Create
-Course Offerings and Templates*.
+Course Offerings and Templates*. It also needs *Manage Outcomes* (under Learning Outcomes): without it,
+copies on a real site skipped the learning outcomes and ended "with errors".
 
 ## Changing a screen
 
