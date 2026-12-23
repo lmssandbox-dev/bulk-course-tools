@@ -104,7 +104,8 @@ Source Course, so there is no column for the template or the department.
 | `SemesterCode`, `StartDate`, `EndDate`, `Active` | As in Offering Creator |
 
 Brightspace makes the offering first and copies the content after that. The job finds the copy in the copy
-logs and asks for its status, so an offering is only called ready when its content is there. It stops
+logs and asks for its status, so an offering is only called ready when its content is there. When the answer
+to a re-offer is unclear, the job looks for the new code instead of sending the request again. It stops
 waiting when nothing has moved for ten minutes. The dates of activities arrive as they are in the Source
 Course. The service user needs the permissions *See Source Courses Tab*, *Can Re-offer Courses* and *Create
 Course Offerings and Templates*.

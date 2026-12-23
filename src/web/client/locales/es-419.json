@@ -739,6 +739,7 @@
   "Brightspace did not answer. This course could not be read, and nothing was sent.": "Brightspace no respondió. No se pudo leer este curso y no se envió nada.",
   "Brightspace did not add the new semester (HTTP 400). The service user probably has no permission to attach courses to a semester. No semester was removed.": "Brightspace no agregó el semestre nuevo (HTTP 400). Probablemente el usuario de servicio no tiene permiso para asociar cursos a un semestre. No se quitó ningún semestre.",
   "Brightspace did not allow the semester change. Either the service user may not edit the organization structure, or the access of the app has no scope for it. No semester was removed.": "Brightspace no permitió el cambio de semestre. O el usuario de servicio no puede editar la estructura de la organización, o el acceso de la aplicación no tiene el alcance necesario. No se quitó ningún semestre.",
+  "No clear answer from Brightspace, and no new offering with this code and name was found. Look for it in Brightspace first; the request is not repeated.": "Sin respuesta clara de Brightspace, y no se encontró ninguna oferta nueva con este código y nombre. Búsquela primero en Brightspace; la solicitud no se repite.",
   "Answer from Brightspace: {0}": "Respuesta de Brightspace: {0}",
   "{0} re-offering": "{0} reoferta",
   "{0} re-offerings": "{0} reofertas",

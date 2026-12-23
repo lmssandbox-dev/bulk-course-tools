@@ -19,7 +19,7 @@ const csv = rows => [HEADERS.join(','), ...rows.map((fields, i) => HEADERS.map(n
 
 // A site with a clock of its own. copies: what each new offering's copy answers, one state per question.
 function setup({ client = {}, copies = () => ['PROCESSING', 'COMPLETE'] } = {}) {
-  const { courseCodes } = codesFor(SITE), sent = [], asked = [], states = new Map();
+  const site = { ...SITE }, { courseCodes } = codesFor(site), sent = [], asked = [], states = new Map();
   let time = START, next = 900;
   const jobs = direct(createReofferJobs({ courseCodes, now: () => time, delay: ms => { time += ms; return new Promise(setImmediate); }, client: {
     readTemplate: async id => { asked.push(id); if (id === '103') throw new Error('down'); return id === '102' ? null : { id: '10', code: 'TPL', name: 'Science' }; },
@@ -30,7 +30,7 @@ function setup({ client = {}, copies = () => ['PROCESSING', 'COMPLETE'] } = {}) 
   const plan = async (rows, fields = {}) => { const job = { tool: 'course-reoffer', status: 'planning', tasks: [], ...jobs.create({ csv: csv(rows), ...fields }) }; await jobs.plan(job); jobs.summarize(job); return job; };
   const confirmed = async rows => Object.assign(await plan(rows), { status: 'running', confirmedAt: 1 });
   const run = async (job, ...more) => { await jobs.execute(job, ...more); jobs.summarize(job); return job; };
-  return { jobs, plan, confirmed, run, sent, asked, states, elapsed: () => time - START };
+  return { jobs, plan, confirmed, run, site, sent, asked, states, elapsed: () => time - START };
 }
 
 test('the CSV has seven columns, in any order', () => {
@@ -111,6 +111,18 @@ test('problems in a row stop the job, single ones do not; an ended session stops
   }
 });
 
+test('after an unclear answer the new offering is looked for, and never asked for again', async () => {
+  const unclear = { status: 'uncertain', submissionAttempted: true, problem: true, message: 'Unclear.', said: 'HTTP 200: {}' };
+  let sent = 0;
+  const appears = { 'NEW-1': { id: 901, name: 'A class' }, 'NEW-2': { id: 902, name: 'Of someone else' }, 'NEW-3': { id: 903, type: 'Course Template', name: 'A class' } };
+  const s = setup({ client: { reoffer: async task => { sent++; if (appears[task.Code]) s.site[task.Code] = appears[task.Code]; return { ...unclear }; }, findCopy: async () => '5', readCopy: async () => 'COMPLETE' } });
+  const job = await s.run(await s.confirmed([{}, {}, {}, {}]));
+  assert.equal(sent, 4);
+  assert.deepEqual(job.tasks.map(({ result }) => [result.status, result.CreatedOrgUnitId, result.copy?.status]), [['created', '901', 'COMPLETE'], ['uncertain', undefined, undefined], ['uncertain', undefined, undefined], ['uncertain', undefined, undefined]]);
+  assert.equal(view(job, { finished: true })[3].said, 'HTTP 200: {}');
+  assert.match(buildReport(job).csv, /Unclear\. Brightspace: HTTP 200: \{\}/);
+});
+
 test('after an interruption copies are followed again and nothing sent is repeated', async () => {
   const s = setup(), job = await s.confirmed([{}, {}, {}]);
   s.states.set('71', ['COMPLETE']);
@@ -146,16 +158,20 @@ test('the client sends what D2L documents and tells a refusal from an unclear an
   const base = { oauth: { getAccessToken: async () => 'token' }, lpRoot: 'https://tenant.example/d2l/api/lp/1.60', leRoot: 'https://tenant.example/d2l/api/le/1.97' }, before = async () => {};
   const client = (http, lpVersion = '1.60') => createReofferClient({ ...base, http, lpVersion });
   const task = { SourceId: '100', Name: 'A', Code: 'A-1', SemesterId: '60', StartDate: '2027-02-01T11:00:00.000Z', EndDate: null, IsActive: false }, requests = [];
-  for (const data of [123, '123', { OrgUnitId: 123 }, { Identifier: '123' }]) assert.deepEqual(await client(async config => { requests.push(config); return { status: 200, data }; }).reoffer(task, before), { status: 'created', orgUnitId: '123', submissionAttempted: true });
+  for (const data of [123, '123', { OrgUnitId: 123 }, { orgUnitId: 123 }, { Identifier: '123' }]) assert.deepEqual(await client(async config => { requests.push(config); return { status: 200, data }; }).reoffer(task, before), { status: 'created', orgUnitId: '123', submissionAttempted: true });
   assert.deepEqual([requests[0].method, new URL(requests[0].url).pathname], ['POST', '/d2l/api/lp/1.60/sourceCourses/100/reofferCourse']);
   assert.deepEqual(requests[0].data, { Name: 'A', Code: 'A-1', IsActive: false, StartDate: '2027-02-01T11:00:00.000Z', EndDate: null, Semesters: [60] });
   await client(async config => { requests.push(config); return { status: 200, data: 1 }; }).reoffer({ ...task, SemesterId: null }, before);
   assert.equal(requests.at(-1).data.Semesters, null);
   for (const [status, expected, fatal, problem] of [[400, 'failed', false, false], [401, 'failed', true, false], [403, 'failed', false, true], [404, 'uncertain', false, true], [429, 'failed', true, false], [500, 'uncertain', false, true], [undefined, 'uncertain', false, true]]) {
     const result = await client(async () => { throw { response: status && { status, data: { detail: 'Because' } } }; }).reoffer(task, before);
-    assert.deepEqual([result.status, result.fatal, result.problem, result.said], [expected, fatal, problem, status && `HTTP ${status}: Because`], String(status));
+    assert.deepEqual([result.status, result.fatal, result.problem, result.said], [expected, fatal, problem, status ? `HTTP ${status}: Because` : 'No HTTP answer'], String(status));
   }
-  assert.equal((await client(async () => ({ status: 200, data: {} })).reoffer(task, before)).status, 'uncertain');
+  // An answer the app cannot read is shown as it came, without the token.
+  const odd = await client(async () => ({ status: 200, data: { Result: { NewCourse: 5 }, note: 'token' } })).reoffer(task, before);
+  assert.deepEqual([odd.status, odd.said], ['uncertain', 'HTTP 200: {"Result":{"NewCourse":5},"note":"[REDACTED]"}']);
+  assert.equal((await client(async () => ({ status: 201, data: { OrgUnitId: 7 } })).reoffer(task, before)).orgUnitId, '7');
+  assert.equal((await client(async () => { throw Object.assign(new Error('x'), { code: 'ECONNABORTED' }); }).reoffer(task, before)).said, 'No HTTP answer (ECONNABORTED)');
   await assert.rejects(client(assert.fail, '1.59').reoffer(task, before), { code: 'LP_VERSION_UNSUPPORTED' });
 });
 
