@@ -44,7 +44,7 @@ class App extends Page {
       ${this.context.apiConfigured ? nothing : alert('warning', t('The Brightspace API settings are missing, so the tools cannot be used yet.'))}
       ${name === 'reports' ? html`<bct-reports class="page"></bct-reports>`
         : tool && id ? html`<bct-job class="page" .tool=${tool} .jobId=${id} .server=${this.tools[name]} .copyHistory=${this.copyHistory}></bct-job>`
-          : tool ? html`<bct-setup class="page" .tool=${tool} .server=${this.tools[name]} .copyHistory=${this.copyHistory}></bct-setup>`
+          : tool ? html`<bct-setup class="page" .tool=${tool} .server=${this.tools[name]}></bct-setup>`
             : html`<bct-home class="page" .server=${this.tools}></bct-home>`}`;
   }
 }
