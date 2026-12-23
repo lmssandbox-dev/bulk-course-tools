@@ -60,7 +60,7 @@ test('every row that cannot be created is left out with its reason', async () =>
   const cases = [
     [{ OfferingName: '' }, /required/], [{ TemplateCode: '' }, /required/],
     [{ OfferingCode: 'OLD' }, /already exists/], [{ OfferingCode: 'A/B:C' }, /at most 50 characters/], [{ OfferingCode: 'x'.repeat(51) }, /at most 50/],
-    [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: 'NOPE' }, /^Department NOPE was not found/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: 'OLD' }, /OLD is not a department/], [{ SemesterCode: '2027-9' }, /^Semester 2027-9 was not found/], [{ SemesterCode: 'SCI' }, /SCI is not a semester/],
+    [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: 'NOPE' }, /^Department NOPE was not found/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: 'OLD' }, /OLD is not a department/], [{ SemesterCode: '2027-9' }, /^Semester 2027-9 was not found/], [{ SemesterCode: 'SCI' }, /SCI is not a semester/], [{ SemesterCode: 'OLD' }, /OLD is not a semester/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: '2027-1' }, /2027-1 is not a department/],
     [{ TemplateCode: 'OLD' }, /not a course template/], [{ TemplateCode: 'TPL' }, /TPL does not exist, and the row has no template name/], [{ TemplateCode: 'TPL', TemplateName: 'T', DepartmentCode: '' }, /TPL does not exist, and the row has no department code/], [{ TemplateCode: 'T#1', TemplateName: 'T' }, /TemplateCode can have/],
     [{ StartDate: '01/02/2027' }, /StartDate "01\/02\/2027" is not in the right format/], [{ StartDate: '2027-02-01' }, /right format/], [{ StartDate: '2027-02-01 08:00' }, /Write it as yyyy-mm-dd-hh-mm, such as 2027-02-01-08-00/], [{ StartDate: '2027-02-01-8-00' }, /right format/], [{ EndDate: '2027-02-30-08-00' }, /EndDate .* exists/], [{ StartDate: '2027-02-01-24-00' }, /exists/],
     [{ StartDate: '2027-02-02-08-00', EndDate: '2027-02-02-08-00' }, /after the start/], [{ Active: 'maybe' }, /Yes, No or empty/],
@@ -70,6 +70,13 @@ test('every row that cannot be created is left out with its reason', async () =>
   cases.forEach(([fields, reason], i) => { assert.equal(job.rows[i].status, 'invalid', JSON.stringify(fields)); assert.match(job.rows[i].message, reason); });
   assert.deepEqual(job.tasks.map(task => task.kind), ['offering']);
   assert.equal((await setup().plan([{ OfferingCode: 'OLD' }])).status, 'completed');
+});
+
+test('a site can use types of its own as department and semester', async () => {
+  const s = setup({ units: { 8084: { id: 8084, type: 'Período' }, 6768: { id: 6768, type: 'Programa' } } });
+  const job = await s.plan([{ SemesterCode: '8084' }, { TemplateCode: 'NEW-T', TemplateName: 'New', DepartmentCode: '6768' }]);
+  assert.deepEqual(job.rows.map(row => [row.status, row.warnings]), [['eligible', []], ['eligible', []]]);
+  assert.deepEqual([job.tasks[0].DepartmentId, job.tasks[1].SemesterId], ['6768', '8084']);
 });
 
 test('a template that does not exist is created once, for all its rows', async () => {

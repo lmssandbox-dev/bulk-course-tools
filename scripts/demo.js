@@ -17,7 +17,7 @@ const units = new Map(), add = (id, code, name, typeId, type) => units.set(Strin
 const SUBJECTS = ['Biology', 'Chemistry', 'Physics', 'Algebra', 'World History', 'Statistics', 'Music Theory', 'Economics'];
 [['SCI', 'Science'], ['HUM', 'Humanities']].forEach(([code, name], i) => { add(10 + i, `TPL-${code}`, `${name} template`, 4, 'Course Template'); });
 [['DEP-SCI', 'School of Science'], ['DEP-HUM', 'School of Humanities']].forEach(([code, name], i) => { add(20 + i, code, name, 203, 'Department'); });
-['2027-1', '2027-2'].forEach((code, i) => { add(30 + i, code, `Semester ${code}`, 5, 'Semester'); });
+['2027-1', '2027-2'].forEach((code, i) => { add(30 + i, code, `Semester ${code}`, 210, 'Período'); });
 SUBJECTS.forEach((name, i) => {
   const code = name.slice(0, 3).toUpperCase();
   add(100 + i, `${code}-SRC`, `${name}, source course`, 2, 'Source Course');
