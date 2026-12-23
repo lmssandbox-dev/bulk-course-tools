@@ -19,7 +19,7 @@ const MINIMUMS = {
   ],
   le: [
     { minimum: '1.90', endpointId: 'le-assignment-list', tool: 'Activity Dates' },
-    { minimum: '1.91', endpointId: 'le-ccb-copy-logs', tool: 'Course Deployer copy check' },
+    { minimum: '1.97', endpointId: 'le-ccb-copy-logs', tool: 'Course Deployer copy check' },
     { minimum: '1.97', endpointId: 'le-course-copy-submit', tool: 'Course Copy' },
   ],
 };

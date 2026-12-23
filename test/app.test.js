@@ -37,7 +37,7 @@ test('Bulk Course Tools', async t => {
     [`POST ${lp}/sourceCourses/{id}/deploy`]: ({ data }) => { assert.ok(data.TargetCourseOfferingIds.every(id => active[id] === false)); return 77; },
     [`GET ${le}/ccb/logs`]: ({ query }) => ({ Next: null, Objects: [{ CopyCourseJobId: 5, Message: `All data copied successfully from orgUnitId: ${query.get('sourceOrgUnitId')} to orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
     [`GET ${lp}/organization/info`]: () => ({ Identifier: '6606', Name: 'Test site', TimeZone: 'America/Sao_Paulo' }),
-    [`GET ${le}/import/{id}/copy/{token}`]: () => ({ Status: copyStatus }),
+    [`GET ${le}/import/{id}/copy/{token}`]: ({ params: [, token] }) => ({ Status: token === '5' ? 'COMPLETE' : copyStatus }),
     [`GET ${le}/{id}/dropbox/folders/`]: () => [],
     [`GET ${le}/{id}/discussions/forums/`]: () => [],
     [`GET ${le}/{id}/quizzes/`]: () => ({ Next: null, Objects: [quiz] }),
