@@ -25,6 +25,7 @@ function setup({ client = {}, copies = () => ['PROCESSING', 'COMPLETE'] } = {}) 
     readTemplate: async id => { asked.push(id); if (id === '103') throw new Error('down'); return id === '102' ? null : { id: '10', code: 'TPL', name: 'Science' }; },
     reoffer: async task => { sent.push(task.Code); states.set(String(++next), [...copies(task)]); return { status: 'created', orgUnitId: String(next), submissionAttempted: true }; },
     findCopy: async (_source, id) => (states.get(id)[0] === null ? (states.get(id).length > 1 && states.get(id).shift(), null) : `7${id}`),
+    readLog: async (_source, id) => { if (id === '903') throw new Error('down'); return { problems: ['Rubrics failed'], log: 'Started | Rubrics failed' }; },
     readCopy: async id => (states.get(id).length > 1 ? states.get(id).shift() : states.get(id)[0]), ...client,
   } }));
   const plan = async (rows, fields = {}) => { const job = { tool: 'course-reoffer', status: 'planning', tasks: [], ...jobs.create({ csv: csv(rows), ...fields }) }; await jobs.plan(job); jobs.summarize(job); return job; };
@@ -80,6 +81,8 @@ test('an offering is ready only when its content is copied', async () => {
   const lines = view(job, { finished: true });
   assert.deepEqual(lines.map(line => [line.group, line.status, line.content, line.retry]), [['done', 'created', 'COMPLETE', false], ['attention', 'created', 'COMPLETE_WITH_ERRORS', false], ['attention', 'created', 'FAILED', false], ['done', 'created', 'COMPLETE', false]]);
   assert.match(lines[2].detail, /could not copy/);
+  assert.deepEqual(lines.map(line => [line.problems, line.log]), [[[], undefined], [['Rubrics failed'], undefined], [[], undefined], [[], undefined]]); // a log that cannot be read changes nothing
+  assert.match(buildReport(job).csv, /"COMPLETE_WITH_ERRORS",.*"Started \| Rubrics failed"/);
   assert.equal(buildReport(job, { only: 'failed' }).csv.split('\r\n').length, 3);
   assert.match(buildReport(job).csv, /"TPL","Science",.*"created","FAILED"/);
   assert.equal((await setup().run(await setup().confirmed([{}]))).status, 'completed');
@@ -120,7 +123,8 @@ test('after an unclear answer the new offering is looked for, and never asked fo
   assert.equal(sent, 4);
   assert.deepEqual(job.tasks.map(({ result }) => [result.status, result.CreatedOrgUnitId, result.copy?.status]), [['created', '901', 'COMPLETE'], ['uncertain', undefined, undefined], ['uncertain', undefined, undefined], ['uncertain', undefined, undefined]]);
   assert.equal(view(job, { finished: true })[3].said, 'HTTP 200: {}');
-  assert.match(buildReport(job).csv, /Unclear\. Brightspace: HTTP 200: \{\}/);
+  assert.match(buildReport(job).csv, /"created","COMPLETE","","HTTP 200: \{\}"[^\n]*\r\n(?:.*\r\n)*.*"Unclear\.","HTTP 200: \{\}"/); // the answer is kept for every row
+  assert.deepEqual(view(job, { finished: true }).map(line => line.foundByCode), [true, undefined, undefined, undefined]);
 });
 
 test('after an interruption copies are followed again and nothing sent is repeated', async () => {
@@ -158,7 +162,7 @@ test('the client sends what D2L documents and tells a refusal from an unclear an
   const base = { oauth: { getAccessToken: async () => 'token' }, lpRoot: 'https://tenant.example/d2l/api/lp/1.60', leRoot: 'https://tenant.example/d2l/api/le/1.97' }, before = async () => {};
   const client = (http, lpVersion = '1.60') => createReofferClient({ ...base, http, lpVersion });
   const task = { SourceId: '100', Name: 'A', Code: 'A-1', SemesterId: '60', StartDate: '2027-02-01T11:00:00.000Z', EndDate: null, IsActive: false }, requests = [];
-  for (const data of [123, '123', { OrgUnitId: 123 }, { orgUnitId: 123 }, { Identifier: '123' }]) assert.deepEqual(await client(async config => { requests.push(config); return { status: 200, data }; }).reoffer(task, before), { status: 'created', orgUnitId: '123', submissionAttempted: true });
+  for (const data of [123, '123', { OrgUnitId: 123 }, { orgUnitId: 123 }, { Identifier: '123' }]) assert.deepEqual(await client(async config => { requests.push(config); return { status: 200, data }; }).reoffer(task, before), { status: 'created', orgUnitId: '123', submissionAttempted: true, said: `HTTP 200: ${JSON.stringify(data)}` });
   assert.deepEqual([requests[0].method, new URL(requests[0].url).pathname], ['POST', '/d2l/api/lp/1.60/sourceCourses/100/reofferCourse']);
   assert.deepEqual(requests[0].data, { Name: 'A', Code: 'A-1', IsActive: false, StartDate: '2027-02-01T11:00:00.000Z', EndDate: null, Semesters: [60] });
   await client(async config => { requests.push(config); return { status: 200, data: 1 }; }).reoffer({ ...task, SemesterId: null }, before);
@@ -184,6 +188,9 @@ test('the client finds the template and the copy', async () => {
   assert.equal(await client({ Objects: [] }).findCopy('100', '901', START), null);
   assert.equal(await client(Object.assign(new Error('x'), { status: 404 })).findCopy('100', '901', START), null);
   await assert.rejects(client(Object.assign(new Error('x'), { status: 403 })).findCopy('100', '901', START));
+  const entry = (LogId, Message, CopyCourseJobId = 9) => ({ LogId, Message, CopyCourseJobId }), pages = [{ Objects: [entry(3, 'Erro ao copiar Rubricas'), entry(2, 'Conteúdo copiado com sucesso')], Next: '/d2l/api/le/1.97/ccb/logs?bookmark=2' }, { Objects: [entry(1, 'Início'), entry(4, 'Failed', 12)], Next: null }];
+  const paged = createReofferClient({ lpRoot: 'https://tenant.example/d2l/api/lp/1.60', leRoot: 'https://tenant.example/d2l/api/le/1.97', lpVersion: '1.60', api: { read: async () => pages.shift() } });
+  assert.deepEqual(await paged.readLog('100', '901', '9', START), { problems: ['Erro ao copiar Rubricas'], log: 'Início | Conteúdo copiado com sucesso | Erro ao copiar Rubricas' });
   assert.equal(await client({ Status: 'COMPLETE' }).readCopy('901', '9'), 'COMPLETE');
   await assert.rejects(client({ Status: 'New' }).readCopy('901', '9'));
 });

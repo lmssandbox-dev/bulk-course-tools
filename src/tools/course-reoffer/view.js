@@ -10,7 +10,7 @@ function outcome(result, finished) {
   const { status, message = '', said = '', CreatedOrgUnitId: id = null, copy } = result;
   if (status !== 'created') return { group: 'attention', status, content: status === 'uncertain' ? 'unknown' : 'none', detail: message, said };
   const copying = isCopying(result), content = copying && finished ? 'UNCONFIRMED' : copy.status;
-  return { group: content === 'COMPLETE' ? 'done' : copying && !finished ? 'progress' : 'attention', status, content, detail: copy.message ?? '', id };
+  return { group: content === 'COMPLETE' ? 'done' : copying && !finished ? 'progress' : 'attention', status, content, detail: copy.message ?? '', id, said, foundByCode: Boolean(result.foundByCode), problems: copy.problems ?? [], log: copy.log ?? '' };
 }
 
 module.exports = {
@@ -27,7 +27,7 @@ module.exports = {
       };
       if (!eligible) return line;
       if (!job.confirmedAt) return row.warnings.length ? { ...line, warnings: row.warnings, also: 'warnings' } : line;
-      const now = outcome(tasks.get(row.row).result, finished);
+      const { log: _log, ...now } = outcome(tasks.get(row.row).result, finished); // the log is only in the report
       // An offering that exists is not in the rows to upload again, whatever happened to its content.
       return { ...line, ...now, retry: ['failed', 'notAttempted'].includes(now.status) };
     });

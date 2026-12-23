@@ -165,7 +165,7 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
           const orgUnitId = answered ?? (result.status === 'uncertain' ? await findCreated(task) : null);
           if (orgUnitId) {
             problems = 0; movedAt = now();
-            await record(index, { status: 'created', submissionAttempted: true, CreatedOrgUnitId: orgUnitId, sentAt, copy: { status: 'WAITING' } });
+            await record(index, { status: 'created', submissionAttempted: true, CreatedOrgUnitId: orgUnitId, said: result.said, foundByCode: !answered, sentAt, copy: { status: 'WAITING' } });
             follow(index);
             return;
           }
@@ -184,7 +184,11 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
         } catch (error) { if (error.persistenceFailure) throw error; } // asked again later
         if (!COPYING.includes(status)) { open.delete(index); movedAt = now(); }
         else { turn.wait = Math.min(MAX_CHECK_MS, turn.wait * 1.5); turn.at = now() + turn.wait; }
-        if (status !== result.copy.status || copyId !== result.copy.copyId) await record(index, { ...result, copy: { status, copyId, message: COPY_MESSAGES[status] } });
+        if (status === result.copy.status && copyId === result.copy.copyId) return;
+        let log;
+        // The status says only that there were errors. Without the messages the outcome stays the same.
+        if (COPY_MESSAGES[status]) try { log = await client.readLog(SourceId, result.CreatedOrgUnitId, copyId, result.sentAt - CLOCK_MARGIN_MS); } catch (error) { if (error.persistenceFailure) throw error; }
+        await record(index, { ...result, copy: { status, copyId, message: COPY_MESSAGES[status], ...log } });
       }
       // Copies are followed while other offerings are still being created.
       async function followAll() {
