@@ -191,6 +191,10 @@ test('the client finds the template and the copy', async () => {
   const entry = (LogId, Message, CopyCourseJobId = 9) => ({ LogId, Message, CopyCourseJobId }), pages = [{ Objects: [entry(3, 'Erro ao copiar Rubricas'), entry(2, 'Conteúdo copiado com sucesso')], Next: '/d2l/api/le/1.97/ccb/logs?bookmark=2' }, { Objects: [entry(1, 'Início'), entry(4, 'Failed', 12)], Next: null }];
   const paged = createReofferClient({ lpRoot: 'https://tenant.example/d2l/api/lp/1.60', leRoot: 'https://tenant.example/d2l/api/le/1.97', lpVersion: '1.60', api: { read: async () => pages.shift() } });
   assert.deepEqual(await paged.readLog('100', '901', '9', START), { problems: ['Erro ao copiar Rubricas'], log: 'Início | Conteúdo copiado com sucesso | Erro ao copiar Rubricas' });
+  // From a real copy that ended with errors. The line about groups is in error-free copies too.
+  const real = ['Starting copy of orgUnitId: 9784 to orgUnitId: 9797', 'Skipped copying unknown tool: LearningOutcomes', 'Rubrics Successfully Copied', 'One or more Group Categories were not copied because their parent Group was not copied.', 'The following file was overwritten in the destination course: banner-home-2.png', 'Release Conditions Successfully Copied', 'Data copy completed from orgUnitId: 9784 to orgUnitId: 9797, but there were errors.', 'Copy is now complete.'];
+  const { problems, log } = await client({ Objects: real.map((text, i) => entry(i, text)), Next: null }).readLog('100', '901', '9', START);
+  assert.deepEqual([problems, log], [['Skipped copying unknown tool: LearningOutcomes'], real.join(' | ')]);
   assert.equal(await client({ Status: 'COMPLETE' }).readCopy('901', '9'), 'COMPLETE');
   await assert.rejects(client({ Status: 'New' }).readCopy('901', '9'));
 });
