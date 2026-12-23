@@ -27,6 +27,9 @@ const MAX_LOG_PAGES = 5;
 // Brightspace gives a copy message no level, and writes it in the language of the service user. So these
 // words only choose which messages to show first. The report has all of them.
 const PROBLEM = /err(?:or|o)|fail|falh|fall[aóo]|unable|could not|cannot|can't|not (?:be |been )?(?:copied|found|allowed|supported)|skipp|permi|denied|negad|denegad|\bn[ãa]o\b|\bno se\b/i;
+// Not reasons: the first line also comes in copies without errors (seen on a real site on 2026-12-23),
+// and the line with both course ids only says how the whole copy ended.
+const NOT_A_REASON = /^One or more Group Categories were not copied because their parent Group was not copied|orgUnitId: \d+.*orgUnitId: \d+/;
 
 function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
   function logsUrl(sourceId, offeringId, since) {
@@ -106,7 +109,7 @@ function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
       }
       logs.sort((a, b) => Number(a.LogId ?? 0) - Number(b.LogId ?? 0));
       const messages = [...new Set(logs.map(entry => deploymentDiagnostics({ data: { Message: entry.Message } }).responseDetails).filter(Boolean))];
-      return { problems: messages.filter(text => PROBLEM.test(text)).slice(0, 10).map(text => text.slice(0, 300)), log: messages.join(' | ').slice(0, 8000) };
+      return { problems: messages.filter(text => PROBLEM.test(text) && !NOT_A_REASON.test(text)).slice(0, 10).map(text => text.slice(0, 300)), log: messages.join(' | ').slice(0, 8000) };
     },
   };
 }
