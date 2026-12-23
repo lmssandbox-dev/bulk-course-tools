@@ -18,7 +18,6 @@ const SUBJECTS = ['Biology', 'Chemistry', 'Physics', 'Algebra', 'World History',
 [['SCI', 'Science'], ['HUM', 'Humanities']].forEach(([code, name], i) => { add(10 + i, `TPL-${code}`, `${name} template`, 4, 'Course Template'); });
 [['DEP-SCI', 'School of Science'], ['DEP-HUM', 'School of Humanities']].forEach(([code, name], i) => { add(20 + i, code, name, 203, 'Department'); });
 ['2027-1', '2027-2'].forEach((code, i) => { add(30 + i, code, `Semester ${code}`, 5, 'Semester'); });
-const departmentOf = new Map([['10', '20'], ['11', '21']]);
 SUBJECTS.forEach((name, i) => {
   const code = name.slice(0, 3).toUpperCase();
   add(100 + i, `${code}-SRC`, `${name}, source course`, 2, 'Source Course');
@@ -35,8 +34,7 @@ const routes = {
   [`GET ${lp}/orgstructure/`]: ({ query }) => ({ PagingInfo: { HasMoreItems: false }, Items: [...units.values()].filter(unit => unit.Code === query.get('exactOrgUnitCode')) }),
   // A code with FAIL is refused, and one with LOST gets no clear answer.
   [`POST ${lp}/sourceCourses/`]: ({ data }) => { if (/FAIL/.test(data.Code)) return { httpError: 400 }; if (/LOST/.test(data.Code)) return { httpError: 500 }; add(++nextId, data.Code, data.Name, 2, 'Source Course'); return { OrgUnitId: nextId }; },
-  [`GET ${lp}/orgstructure/{id}/parents/`]: ({ params: [id] }) => [units.get(departmentOf.get(id))].filter(Boolean),
-  [`POST ${lp}/coursetemplates/`]: ({ data }) => { if (/FAIL/.test(data.Code)) return { httpError: 403 }; add(++nextId, data.Code, data.Name, 4, 'Course Template'); departmentOf.set(String(nextId), String(data.ParentOrgUnitIds[0])); return units.get(String(nextId)); },
+  [`POST ${lp}/coursetemplates/`]: ({ data }) => { if (/FAIL/.test(data.Code)) return { httpError: 403 }; add(++nextId, data.Code, data.Name, 4, 'Course Template'); return units.get(String(nextId)); },
   [`POST ${lp}/courses/`]: ({ data }) => { if (/FAIL/.test(data.Code)) return { httpError: 400 }; if (/LOST/.test(data.Code)) return { httpError: 500 }; add(++nextId, data.Code, data.Name, 3, 'Course Offering'); if (!data.IsActive) inactive.add(String(nextId)); return units.get(String(nextId)); },
   [`GET ${lp}/courses/{id}`]: ({ params: [id] }) => (units.has(id) ? course(id) : { httpError: 404 }),
   [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => { if (data.IsActive) inactive.delete(id); else inactive.add(id); return null; },

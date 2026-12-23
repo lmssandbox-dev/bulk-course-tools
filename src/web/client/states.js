@@ -19,11 +19,9 @@ export function jobStatus(job) {
   return status(state, t(text));
 }
 
-// What a check is doing: first the codes, then the activities of each course (Activity Dates) or the
-// departments of the templates (Offering Creator).
+// What a check is doing: first the codes, then the activities of each course (Activity Dates).
 export function checkingText({ phase, processed, total }) {
   if (!total) return t('Reading the file');
-  if (phase === 'templates') return t('{0} of {1} course templates checked', number(processed), number(total));
   return t(phase === 'codes' ? '{0} of {1} course codes looked up' : '{0} of {1} courses read', number(processed), number(total));
 }
 

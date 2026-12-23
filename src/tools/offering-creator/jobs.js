@@ -9,7 +9,7 @@ const { pool } = require('../../shared/pool');
 const { DEFAULT_ZONE, validateZone } = require('../../shared/time-zone');
 const { HEADERS, parseOfferingCsv, readRow, checkNewCode } = require('./csv');
 
-const WORKERS = 8, CONFIRM_WITHIN_MS = 30 * 60 * 1000, PROGRESS_MS = 1000;
+const WORKERS = 8, CONFIRM_WITHIN_MS = 30 * 60 * 1000;
 const MAX_PROBLEMS = 5; // refusals for lack of permission and unclear answers, before a step stops
 
 const typeOf = unit => String(unit.Type.Code ?? '').replace(/[^a-z]/gi, '').toLowerCase();
@@ -47,11 +47,6 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
   function check(row, units, newCodes) {
     checkNewCode('OfferingCode', row.code);
     row.department = row.semester = null;
-    if (row.departmentCode) {
-      const department = only(units.all(row.departmentCode), row.departmentCode, 'Department');
-      if (NOT_A_DEPARTMENT.includes(typeOf(department))) throw new Error(`Code ${row.departmentCode} is not a department.`);
-      row.department = brief(department);
-    }
     if (row.semesterCode) {
       const semester = only(units.all(row.semesterCode), row.semesterCode, 'Semester');
       if (typeOf(semester) !== 'semester') throw new Error(`Code ${row.semesterCode} is not a semester.`);
@@ -59,14 +54,17 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
     }
     if (units.all(row.code).length) throw new Error('This offering code already exists in Brightspace. The existing course is not changed.');
     const template = only(units.all(row.templateCode), row.templateCode);
-    if (template) {
+    if (template) { // it has its department already, so the one in the row is not read
       if (typeOf(template) !== 'coursetemplate') throw new Error(`Code ${row.templateCode} is not a course template.`);
       row.template = brief(template);
       if (row.templateName && plain(row.templateName) !== plain(template.Name)) row.warnings.push(`The file says "${row.templateName}". The template keeps its name.`);
       return;
     }
     if (!row.templateName) throw new Error(`Template ${row.templateCode} does not exist, and the row has no template name. Correct the code, or add a name to create the template.`);
-    if (!row.department) throw new Error(`Template ${row.templateCode} does not exist, and the row has no department code. Correct the code, or add a department to create the template in.`);
+    if (!row.departmentCode) throw new Error(`Template ${row.templateCode} does not exist, and the row has no department code. Correct the code, or add a department to create the template in.`);
+    const department = only(units.all(row.departmentCode), row.departmentCode, 'Department');
+    if (NOT_A_DEPARTMENT.includes(typeOf(department))) throw new Error(`Code ${row.departmentCode} is not a department.`);
+    row.department = brief(department);
     checkNewCode('TemplateCode', row.templateCode);
     row.template = { id: null, code: row.templateCode, name: row.templateName };
     newCodes.set(row.templateCode, [...(newCodes.get(row.templateCode) ?? []), row]);
@@ -78,24 +76,6 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
       : new Set(rows.map(row => row.templateName)).size > 1 ? `The file gives new template ${code} more than one name. Use the same name in every row.`
         : new Set(rows.map(row => row.department.id)).size > 1 ? `The file puts new template ${code} in more than one department. Use the same department in every row.` : null;
     if (problem) for (const row of rows) reject(row, problem);
-  }
-
-  // Warns when an existing template is in another department than the row says.
-  async function checkDepartments(job, rows, { check: stillWanted, saveProgress }) {
-    const byTemplate = Map.groupBy(rows.filter(row => row.template.id && row.department), row => row.template.id);
-    let processed = 0, savedAt = now();
-    const progress = () => { job.progress = { phase: 'templates', processed, total: byTemplate.size }; job.step2ProgressAt = now(); return saveProgress({ progress: job.progress, step2StartedAt: job.step2StartedAt, step2ProgressAt: job.step2ProgressAt }); };
-    if (byTemplate.size) await progress();
-    await pool([...byTemplate], WORKERS, async ([templateId, members]) => {
-      let parents = null;
-      try { parents = await client.parents(templateId); } catch (error) { if (error.persistenceFailure) throw error; }
-      for (const row of members) {
-        if (!parents) row.warnings.push('Brightspace did not say in which department this template is.');
-        else if (!parents.some(unit => unit.id === row.department.id)) row.warnings.push(parents.length ? `The file says department ${row.departmentCode}, but the template is in ${parents.map(unit => unit.code || unit.name).join(', ')}. It stays there.` : `The file says department ${row.departmentCode}, but the template is in no department. It stays there.`);
-      }
-      processed++;
-      if (now() - savedAt >= PROGRESS_MS) { savedAt = now(); await progress(); }
-    }, async () => { await stillWanted(); return true; });
   }
 
   return {
@@ -133,7 +113,6 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
       const offeringCodes = new Set(waiting().map(row => row.code));
       for (const [code, rows] of newCodes) agree(rows, code, offeringCodes, reject);
       const ready = waiting();
-      await checkDepartments(job, ready, ctx);
 
       for (const [code, [first]] of Map.groupBy(ready.filter(row => !row.template.id), row => row.templateCode)) {
         job.tasks.push({ kind: 'template', Name: first.templateName, Code: code, DepartmentId: first.department.id, result: null });

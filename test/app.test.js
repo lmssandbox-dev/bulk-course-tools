@@ -33,7 +33,6 @@ test('Bulk Course Tools', async t => {
   const api = createBrightspaceApi({ tokens: platform.tokens, routes: {
     [`GET ${lp}/orgstructure/`]: ({ query }) => ({ PagingInfo: { HasMoreItems: false }, Items: Object.keys(units).map(unit).filter(u => u.Code === query.get('exactOrgUnitCode')) }),
     [`POST ${lp}/sourceCourses/`]: ({ data }) => { if (nextFailure) { const httpError = nextFailure; nextFailure = null; return { httpError }; } created.push(data); const id = 900 + created.length; units[id] = [data.Code, 2, 'Source Course']; return { OrgUnitId: id }; },
-    [`GET ${lp}/orgstructure/{id}/parents/`]: () => [unit(300)],
     [`POST ${lp}/coursetemplates/`]: ({ data }) => { units[800] = [data.Code, 4, 'Course Template']; return unit(800); },
     [`POST ${lp}/courses/`]: ({ data }) => { const id = 810 + offered.push(data); units[id] = [data.Code, 3, 'Course Offering']; return unit(id); },
     [`GET ${lp}/courses/{id}`]: ({ params: [id] }) => course(id),
