@@ -31,7 +31,9 @@ a:not(.button) { color: var(--d2l-color-celestine); }
 .file > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .stat { flex: 1 1 130px; }
 .stat > div { font-size: 30px; line-height: 36px; }
-.field { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 700; }
+.field { display: flex; flex-direction: column; }
+/* Its label sits in a line of text: the page's taller line would push it 2px below the label of a .field. */
+.columns > d2l-input-text { line-height: 0.9rem; }
 .filters { align-items: flex-end; }
 .filters d2l-input-search { flex: 0 1 340px; }
 .steps { display: block; margin: -18px 0; }

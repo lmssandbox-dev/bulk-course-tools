@@ -31,7 +31,7 @@ class Reports extends Page {
   }
   #jobs() {
     const columns = [...jobColumns().map((column, i) => ({ ...column, width: [23, 18, 17, 18, 16][i] })), { title: t('Report'), width: 8, cell: job => (ACTIVE.includes(job.status) ? '' : html`<d2l-button-icon icon="tier1:download" text=${t('Download the report of {0}', job.fileName)} @click=${() => download(`/tools/${job.tool}/jobs/${job.id}/report?language=${language}`, `${job.tool}-results.csv`).catch(error => { this.error = error; })}></d2l-button-icon>`) }];
-    const choice = (label, all, key, options) => html`<label class="field"><span>${label}</span><select class="d2l-input-select" @change=${event => this.#set(key, event.target.value)}><option value="">${all}</option>${options.map(([value, text]) => html`<option value=${value}>${text}</option>`)}</select></label>`;
+    const choice = (label, all, key, options) => html`<label class="field"><span class="d2l-input-label">${label}</span><select class="d2l-input-select" @change=${event => this.#set(key, event.target.value)}><option value="">${all}</option>${options.map(([value, text]) => html`<option value=${value}>${text}</option>`)}</select></label>`;
     return html`<div class="row filters">
         <d2l-input-search label=${t('Search by file name')} placeholder=${t('Search by file name')} @d2l-input-search-searched=${event => this.#set('file', event.detail.value)}></d2l-input-search>
         ${choice(t('Tool'), t('All tools'), 'tool', Object.values(TOOLS).map(tool => [tool.id, t(tool.name)]))}
