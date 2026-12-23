@@ -13,7 +13,8 @@ module.exports = function createCourseCopy({ api, courseCodes }) {
     jobs: createCopyJobs({ client: createCopyClient({ api: api.client, http: api.http, oauth: api.oauth, leRoot: api.leRoot }), courseCodes }),
     canConfirm: enabled,
     counts(job) {
-      if (job.operation === 'check') { const { processed = 0, total = 0, ...byStatus } = job.copyCheckProgress ?? {}; return { processed, total, byStatus }; }
+      // A check counts its own rows only while it works. Afterwards the job counts all its copies again.
+      if (job.operation === 'check' && ['queued', 'running'].includes(job.status)) { const { processed = 0, total = 0, ...byStatus } = job.copyCheckProgress ?? {}; return { processed, total, byStatus }; }
       const { total = 0, ...byStatus } = job.copySummary ?? {};
       return { total, processed: (byStatus.submitted || 0) + (byStatus.failed || 0) + (byStatus.uncertain || 0) + (byStatus.notAttempted || 0), byStatus };
     },

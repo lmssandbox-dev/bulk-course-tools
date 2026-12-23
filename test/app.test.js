@@ -199,7 +199,8 @@ test('Bulk Course Tools', async t => {
     assert.deepEqual((await read(`${path}/results`)).counts, { progress: 1 });
     copyStatus = 'COMPLETE';
     assert.equal((await send(`${path}/check-copies`)).status, 202);
-    await wait(path, ['copiesConcluded']);
+    const { progress } = await wait(path, ['copiesConcluded']);
+    assert.deepEqual([progress.counts.complete, progress.total], [1, 1]); // what the job lists show after a check
     assert.deepEqual((await read(`${path}/results`)).counts, { done: 1 });
     assert.equal((await send(`${path}/check-copies`)).status, 409);
     assert.match((await report(path))[1], /"COMPLETE","copy-1","Content;Quizzes"/);
