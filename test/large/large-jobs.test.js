@@ -53,7 +53,7 @@ test('10,000 rows', async t => {
     const { courseCodes } = codesFor({ SCI: { id: 1, type: 'Department' }, TPL: { id: 2, type: 'Course Template', name: 'Template' } }), codes = new Set();
     const create = async task => { assert.ok(!codes.has(task.Code)); codes.add(task.Code); return { status: 'created', orgUnitId: String(500000 + codes.size), submissionAttempted: true }; };
     const jobs = createOfferingJobs({ courseCodes, client: { createTemplate: create, createOffering: (task, templateId) => { assert.ok(templateId); return create(task); } } });
-    const { job, lines } = await run(st, 'offering-creator', jobs, { csv: [OFFERING_HEADERS.join(','), ...range(i => `"${LONG}${i}",CODE-${i},${i % 2 ? `NEW-${i}` : 'TPL'},Template,SCI,,2027-02-01 08:00,2027-06-30 23:59,`)].join('\n') });
+    const { job, lines } = await run(st, 'offering-creator', jobs, { csv: [OFFERING_HEADERS.join(','), ...range(i => `"${LONG}${i}",CODE-${i},${i % 2 ? `NEW-${i}` : 'TPL'},Template,SCI,,2027-02-01-08-00,2027-06-30-23-59,`)].join('\n') });
     assert.equal(job.status, 'completed');
     assert.deepEqual([job.offeringSummary.created, job.templateSummary.created, lines], [ROWS, ROWS / 2, ROWS * 1.5 + 1]);
   });

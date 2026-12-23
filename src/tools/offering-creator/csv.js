@@ -25,12 +25,13 @@ function parseOfferingCsv(text) {
   return records.map(({ record, info }) => ({ row: info.lines, ...Object.fromEntries(HEADERS.map((name, i) => [COLUMNS[name], record[header.indexOf(name)]])), status: 'pending' }));
 }
 
-// The one accepted format, yyyy-mm-dd hh:mm, read in the zone of the job. Empty means no date.
+// The one accepted format, yyyy-mm-dd-hh-mm, read in the zone of the job. Empty means no date.
+// With hyphens only, Excel and Google Sheets see text and do not rewrite it.
 function readDate(column, value, zone) {
   if (!value) return null;
-  const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(value);
-  if (!match) throw new Error(`${column} "${value.slice(0, 60)}" is not in the right format. Write it as yyyy-mm-dd hh:mm, such as 2027-02-01 08:00.`);
-  try { return localDateToUtc(`${match[1]}T${match[2]}`, zone); } catch (error) {
+  const match = /^(\d{4}-\d{2}-\d{2})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) throw new Error(`${column} "${value.slice(0, 60)}" is not in the right format. Write it as yyyy-mm-dd-hh-mm, such as 2027-02-01-08-00.`);
+  try { return localDateToUtc(`${match[1]}T${match[2]}:${match[3]}`, zone); } catch (error) {
     if (/because the clocks change/.test(error.message)) throw new Error(`${column} "${value}" is not a clear time in ${zone}, because the clocks change then. Choose another time.`);
     throw new Error(`${column} "${value}" is not a date and time that exists.`);
   }

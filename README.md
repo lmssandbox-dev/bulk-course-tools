@@ -67,7 +67,7 @@ on how fast Brightspace answers.
 | `SemesterCode`, `StartDate`, `EndDate` empty | No semester, no date |
 | `Active` empty | The offering is active |
 
-Dates have one format, `yyyy-mm-dd hh:mm`, in the time zone chosen at the upload. Rows that give one new
+Dates have one format, `yyyy-mm-dd-hh-mm`, in the time zone chosen at the upload. Rows that give one new
 template two names or two departments are left out. When a template cannot be created, its offerings are
 not started. After five refusals for lack of permission or unclear answers, the job starts nothing new.
 

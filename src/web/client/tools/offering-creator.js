@@ -10,7 +10,7 @@ class OfferingSettings extends Page {
   render() {
     return html`<div class="stack">
       <div>${timeZoneSelect(this.zone, zone => { this.zone = zone; })}<p class="d2l-body-small hint">${t('For all start and end dates in the file.')}</p></div>
-      <div class="box note"><strong>${t('Dates in Excel')}</strong><p class="d2l-body-compact">${t('Excel can rewrite dates when it opens or saves a CSV. Before you save, give both date columns the custom format yyyy-mm-dd hh:mm.')}</p></div></div>`;
+      <div class="box note"><strong>${t('Dates in the file')}</strong><p class="d2l-body-compact">${t('Write dates with hyphens only, as yyyy-mm-dd-hh-mm. Excel and Google Sheets then keep them as you typed them.')}</p></div></div>`;
   }
 }
 customElements.define('bct-offering-settings', OfferingSettings);
@@ -55,10 +55,10 @@ export default {
   columns: [
     ['OfferingName', 'Name of the new offering', true], ['OfferingCode', 'A code no other course uses', true], ['TemplateCode', 'The template to create the offering in. If the code does not exist, the template is created.', true],
     ['TemplateName', 'Needed only when the template does not exist yet'], ['DepartmentCode', 'Used only when the template does not exist yet. One existing department to create it in.'], ['SemesterCode', 'Optional. An existing semester.'],
-    ['StartDate', 'Optional. Write it as yyyy-mm-dd hh:mm, such as 2027-02-01 08:00.'], ['EndDate', 'Optional. Same format, such as 2027-06-30 23:59. It must be after the start date.'], ['Active', 'Optional. Yes or No. Empty means Yes.'],
+    ['StartDate', 'Optional. Write it as yyyy-mm-dd-hh-mm, such as 2027-02-01-08-00.'], ['EndDate', 'Optional. Same format, such as 2027-06-30-23-59. It must be after the start date.'], ['Active', 'Optional. Yes or No. Empty means Yes.'],
   ],
   help: ['The file is checked first. You see which rows are ready, which templates are new and which rows are left out.', 'The template code alone decides where an offering goes. If the name in the file is different, you get a warning and the template keeps its name. The department is used only for a new template.',
-    'Dates have one format, yyyy-mm-dd hh:mm, and are read in the time zone you choose. A row with any other format is left out.', 'New templates are created first, then the offerings in them.',
+    'Dates have one format, yyyy-mm-dd-hh-mm, and are read in the time zone you choose. A row with any other format is left out.', 'New templates are created first, then the offerings in them.',
     'An offering code that already exists is left out. The existing course is not changed.', 'Offerings are created empty. Use Copy course content to fill them.'],
   settings: () => html`<bct-offering-settings></bct-offering-settings>`, settingsBesideColumns: true,
   confirmation: 'confirmCreation',
