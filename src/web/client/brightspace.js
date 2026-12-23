@@ -36,9 +36,10 @@ import '@brightspace-ui/core/components/typography/typography.js';
 import '@brightspace-ui/labs/components/file-uploader.js';
 import '@brightspace-ui/labs/components/pager-numeric.js';
 import '@brightspace-ui/labs/components/wizard.js';
+import { inputLabelStyles } from '@brightspace-ui/core/components/inputs/input-label-styles.js';
 import { selectStyles } from '@brightspace-ui/core/components/inputs/input-select-styles.js';
 import { tableStyles } from '@brightspace-ui/core/components/table/table-wrapper.js';
 
 const style = document.createElement('style');
-style.textContent = [tableStyles, selectStyles].flat(9).map(sheet => sheet.cssText).join('\n');
+style.textContent = [tableStyles, selectStyles, inputLabelStyles].flat(9).map(sheet => sheet.cssText).join('\n');
 document.head.prepend(style);

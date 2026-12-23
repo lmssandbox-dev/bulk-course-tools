@@ -31,7 +31,7 @@ class DatesSettings extends Page {
     return html`<section class="box stack">
       <div class="between"><h3 class="d2l-heading-3">${title}</h3>${this.rules.length > 1 ? html`<d2l-button-icon icon="tier1:delete" text=${t('Remove rule {0}', index + 1)} @click=${() => { this.rules = this.rules.filter(item => item !== rule); }}></d2l-button-icon>` : nothing}</div>
       <div class="columns">
-        <label class="field"><span>${t('Activity title')}</span><select class="d2l-input-select" @change=${event => { rule.method = event.target.value; }}>
+        <label class="field"><span class="d2l-input-label">${t('Activity title')}</span><select class="d2l-input-select" @change=${event => { rule.method = event.target.value; }}>
           <option value="startsWith" ?selected=${rule.method === 'startsWith'}>${t('Starts with')}</option><option value="contains" ?selected=${rule.method === 'contains'}>${t('Contains')}</option></select></label>
         <d2l-input-text label=${t('Text to match')} maxlength="200" .value=${rule.pattern} @change=${event => { rule.pattern = event.target.value; this.requestUpdate(); }}></d2l-input-text>
       </div>
@@ -45,7 +45,7 @@ class DatesSettings extends Page {
           <d2l-input-radio label=${t('Different dates by activity title')} value="rules"></d2l-input-radio>
         </d2l-input-radio-group>
         <d2l-input-checkbox-group label=${t('Activities to change')}>${Object.entries(TYPES).map(([id, name]) => html`<d2l-input-checkbox label=${t(name)} data-type=${id} checked></d2l-input-checkbox>`)}</d2l-input-checkbox-group>
-        <label class="field"><span>${t('Time zone')}</span><select class="d2l-input-select" @change=${event => { this.zone = event.target.value; }}>${ZONES.map(zone => html`<option value=${zone} ?selected=${zone === this.zone}>${zone.replaceAll('_', ' ')}</option>`)}</select></label>
+        <label class="field"><span class="d2l-input-label">${t('Time zone')}</span><select class="d2l-input-select" @change=${event => { this.zone = event.target.value; }}>${ZONES.map(zone => html`<option value=${zone} ?selected=${zone === this.zone}>${zone.replaceAll('_', ' ')}</option>`)}</select></label>
       </div>
       ${this.mode === 'uniform' ? html`<div class="box">${this.#dates(this.dates)}</div>` : html`
         ${this.rules.map((rule, index) => this.#rule(rule, index))}
