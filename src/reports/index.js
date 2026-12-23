@@ -13,6 +13,7 @@ const REPORTS = {
   'course-copy': require('./course-copy'),
   'course-deployer': require('./course-deployer'),
   'activity-dates': require('./activity-dates'),
+  'course-reoffer': require('./course-reoffer'),
 };
 const IDENTITY = ['User Full Name', 'User Org Defined ID', 'User Email'];
 const LANGUAGES = ['en', ...Object.keys(translations)];

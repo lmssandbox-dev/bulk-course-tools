@@ -17,7 +17,8 @@
         "Course Copy",
         "Course Creator",
         "Offering Creator",
-        "Offering Updater"
+        "Offering Updater",
+        "Course Re-offer"
       ],
       "sourceFiles": [
         "src/course-codes/index.js"
@@ -190,10 +191,12 @@
       "method": "GET",
       "pattern": "/d2l/api/lp/{LP}/orgstructure/{orgUnitId}/parents/",
       "features": [
-        "Offering Updater"
+        "Offering Updater",
+        "Course Re-offer"
       ],
       "sourceFiles": [
-        "src/tools/offering-updater/client.js"
+        "src/tools/offering-updater/client.js",
+        "src/tools/course-reoffer/client.js"
       ],
       "versionSource": "D2L_LP_VERSION; default 1.60",
       "documentedMinimum": "1.49",
@@ -415,6 +418,41 @@
         "status": "verified",
         "verifiedAt": "2026-10-12",
         "summary": "POST route, CreateSourceCourseParams fields, Org Unit ID response, orgunits:sourcecourses:write scope, and route lifecycle reviewed against official D2L docs.",
+        "sources": [
+          "https://docs.valence.desire2learn.com/res/course.html#source-courses"
+        ]
+      },
+      "versionRisks": []
+    },
+    {
+      "id": "lp-source-course-reoffer",
+      "component": "lp",
+      "method": "POST",
+      "pattern": "/d2l/api/lp/{LP}/sourceCourses/{sourceOrgUnitId}/reofferCourse",
+      "features": [
+        "Course Re-offer"
+      ],
+      "sourceFiles": [
+        "src/tools/course-reoffer/client.js"
+      ],
+      "versionSource": "D2L_LP_VERSION; default 1.60",
+      "documentedMinimum": "1.60",
+      "applicationMinimum": "1.60",
+      "contract": {
+        "request": "Name, Code, IsActive, StartDate, EndDate, Semesters (array of org unit ids or null)",
+        "response": "JSON containing the new course offering Org Unit ID; the app accepts a number, OrgUnitId or Identifier"
+      },
+      "versionBehavior": "The application does not send the optional subOrganizationOrgUnitId. The content is copied after the answer; the copy is followed with le-ccb-copy-logs and le-course-copy-status.",
+      "docs": [
+        "https://docs.valence.desire2learn.com/res/course.html#source-courses"
+      ],
+      "minimumVersion": "1.60",
+      "verifiedAt": "2026-12-23",
+      "contractEvidence": "Official D2L route, request fields, status codes and scope reviewed 2026-12-23. On a tenant the same day, a re-offering made in the Brightspace interface was listed in Copy Course History. The route itself has not been tried on a tenant yet.",
+      "contractVerification": {
+        "status": "verified",
+        "verifiedAt": "2026-12-23",
+        "summary": "POST route, request fields, orgunits:sourcecourses:write scope and status codes reviewed against official D2L docs.",
         "sources": [
           "https://docs.valence.desire2learn.com/res/course.html#source-courses"
         ]
@@ -954,11 +992,13 @@
       "features": [
         "Course Copy",
         "Course Deployer copy check",
-        "Offering Updater"
+        "Offering Updater",
+        "Course Re-offer"
       ],
       "sourceFiles": [
         "src/tools/course-copy/client.js",
-        "src/tools/course-deployer/monitor.js"
+        "src/tools/course-deployer/monitor.js",
+        "src/tools/course-reoffer/client.js"
       ],
       "versionSource": "D2L_LE_VERSION; default 1.97",
       "documentedMinimum": null,
@@ -987,10 +1027,12 @@
       "method": "GET",
       "pattern": "/d2l/api/le/{LE}/ccb/logs",
       "features": [
-        "Course Deployer copy check"
+        "Course Deployer copy check",
+        "Course Re-offer"
       ],
       "sourceFiles": [
-        "src/tools/course-deployer/monitor.js"
+        "src/tools/course-deployer/monitor.js",
+        "src/tools/course-reoffer/client.js"
       ],
       "versionSource": "D2L_LE_VERSION; default 1.97",
       "documentedMinimum": "1.91",

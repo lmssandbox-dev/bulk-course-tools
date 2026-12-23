@@ -1,6 +1,6 @@
 # Bulk Course Tools
 
-An LTI 1.3 tool for Brightspace with six bulk tools and one report format. It runs on Render with a
+An LTI 1.3 tool for Brightspace with seven bulk tools and one report format. It runs on Render with a
 PostgreSQL database on Neon.
 
 | Tool | What it does | Upload columns |
@@ -11,6 +11,7 @@ PostgreSQL database on Neon.
 | Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitCode` |
 | Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitCode, DestinationOrgUnitCode` |
 | Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitCode, ReplicaOrgUnitCode` |
+| Course Re-offer | Makes new course offerings with the content of a Source Course | `SourceCourseCode, OfferingName, OfferingCode, SemesterCode, StartDate, EndDate, Active` |
 
 Courses and templates are always given by org code, never by Brightspace id. A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
 confirmation, work in the background, report as CSV.
@@ -33,6 +34,7 @@ of a module is in its folder, and is applied at every start.
 | `src/tools/activity-dates` | Tool 4 | none of its own |
 | `src/tools/offering-creator` | Tool 5 | none of its own |
 | `src/tools/offering-updater` | Tool 6 | none of its own |
+| `src/tools/course-reoffer` | Tool 7 | none of its own |
 | `src/reports` | The CSV report of each tool, in English, Spanish and Portuguese | none |
 | `src/jobs` | Jobs of all tools: upload, preview, confirmation, progress, saving | `jobs_*` |
 | `src/course-codes` | Finds a course in Brightspace by its code | none |
@@ -89,6 +91,23 @@ Each of the three is a separate request, so an offering can be partly updated. T
 correct then has only the parts that were not done, and never a copy without a clear outcome. The old
 values can be downloaded as a file for a new job. A job starts nothing new after five problems in a row,
 and stops waiting for copies when none has ended for ten minutes.
+
+## Course Re-offer
+
+One row is one new offering, made with Brightspace's own re-offer. It goes into the course template of its
+Source Course, so there is no column for the template or the department.
+
+| In the file | What happens |
+|---|---|
+| Source Course is not in a course template | Its rows are left out, because Brightspace cannot re-offer it |
+| Offering code exists | The row is left out, and the existing course is not changed |
+| `SemesterCode`, `StartDate`, `EndDate`, `Active` | As in Offering Creator |
+
+Brightspace makes the offering first and copies the content after that. The job finds the copy in the copy
+logs and asks for its status, so an offering is only called ready when its content is there. It stops
+waiting when nothing has moved for ten minutes. The dates of activities arrive as they are in the Source
+Course. The service user needs the permissions *See Source Courses Tab*, *Can Re-offer Courses* and *Create
+Course Offerings and Templates*.
 
 ## Changing a screen
 
@@ -178,6 +197,7 @@ and no tool works until both agree.
 |---|---|
 | All tools: finding courses | `organizations:organization:read` |
 | Course Creator | `orgunits:sourcecourses:write` |
+| Course Re-offer | `orgunits:sourcecourses:write`, and `core:*:*` to follow the copies |
 | Offering Creator | `orgunits:course:create` `orgunits:coursetemplate:create` |
 | Offering Updater | `orgunits:course:read` `orgunits:course:update`, `core:*:*` for homepages and navigation bars, and `organizations:organization:create` `organizations:organization:delete` for semesters. Without the last two, only rows with a `SemesterCode` are left out |
 | Course Copy | `core:*:*` |
