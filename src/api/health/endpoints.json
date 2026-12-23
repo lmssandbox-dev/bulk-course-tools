@@ -708,7 +708,8 @@
       "method": "GET",
       "pattern": "/d2l/api/le/{LE}/import/{destinationOrgUnitId}/copy/{jobToken}",
       "features": [
-        "Course Copy"
+        "Course Copy",
+        "Course Deployer copy check"
       ],
       "sourceFiles": [
         "src/tools/course-copy/client.js",
@@ -748,22 +749,22 @@
       ],
       "versionSource": "D2L_LE_VERSION; default 1.97",
       "documentedMinimum": "1.91",
-      "applicationMinimum": "1.91",
+      "applicationMinimum": "1.97",
       "contract": {
         "query": "sourceOrgUnitId, destinationOrgUnitId, startDate, optional endDate, pageSize",
         "response": "Objects copy-log entries and optional Next"
       },
-      "versionBehavior": "Monitoring reports copy-log availability; it does not activate replicas or infer completion beyond recognized log evidence.",
+      "versionBehavior": "Only used to find the number of a deployment's copy. That number is the token of le-course-copy-status, which tells how the copy ended; the messages decide nothing.",
       "docs": [
         "https://docs.valence.desire2learn.com/res/course.html#copying-courses"
       ],
       "minimumVersion": "1.91",
       "verifiedAt": "2026-12-23",
-      "contractEvidence": "Official D2L route and log fields reviewed 2026-12-23. The English completion message was read in the copy logs of a tenant the same day.",
+      "contractEvidence": "Official D2L route and log fields reviewed 2026-12-23. On a tenant the same day, the CopyCourseJobId of two deployments worked as the token of le-course-copy-status (COMPLETE), and answered 404 for another course.",
       "contractVerification": {
         "status": "verified",
         "verifiedAt": "2026-12-23",
-        "summary": "Route, query parameters (bookmark, pageSize up to 100, both course ids, startDate, endDate), log fields and 403/404 answers reviewed against the D2L reference. Messages are free text in the site's language.",
+        "summary": "Route, query parameters (bookmark, pageSize up to 100, both course ids, startDate, endDate), log fields and 403/404 answers reviewed against the D2L reference. Messages are free text in the reader's language.",
         "sources": [
           "https://docs.valence.desire2learn.com/res/course.html#copying-courses"
         ]

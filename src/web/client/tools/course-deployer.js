@@ -7,11 +7,14 @@ import { lineStatus } from '../states.js';
 const COPY = {
   'Copied successfully': ['success', 'Copied'],
   'Awaiting copy logs': ['none', 'Not confirmed yet', 'Brightspace has no record of this copy yet. Check again in a few minutes.'],
-  'Copy logs available — completion unconfirmed': ['none', 'Not confirmed yet', 'Brightspace started this copy and has not reported its end. Check again in a few minutes.'],
+  'Copy logs available — completion unconfirmed': ['none', 'Not confirmed yet', 'Check the copies again to get the result.'], // saved by an earlier version
   'Monitoring unavailable': ['alert', 'Could not check'],
 };
+const ENDED_BADLY = ['COMPLETE_WITH_ERRORS', 'FAILED', 'CANCELLED'];
 function copyStatus(line) {
   if (!line.copy) return status('none', t('Not checked'));
+  if (['PENDING', 'PROCESSING'].includes(line.copy)) return lineStatus({ status: line.copy });
+  if (ENDED_BADLY.includes(line.copy)) return html`${lineStatus({ status: line.copy })}<small>${t('The copy history in Brightspace shows what happened.')}</small>`;
   const [state, text, meaning] = COPY[line.copy] ?? ['none', 'Not confirmed yet', 'The copy records do not match this deployment clearly. Look at it in Brightspace.'];
   return html`${status(state, t(text))}${meaning || line.copyDetail ? html`<small>${meaning ? t(meaning) : serverText(line.copyDetail)}</small>` : ''}`;
 }

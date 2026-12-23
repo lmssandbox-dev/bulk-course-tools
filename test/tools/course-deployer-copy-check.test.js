@@ -14,7 +14,7 @@ test('copy check of accepted deployments', async t => {
   const database = await testDatabase(t);
 
   // One accepted deployment of source 9532 to `replicas`, in a namespace of its own.
-  async function setup(answer, { replicas = ['8062'], version = '1.99', submittedAt = 1000 } = {}) {
+  async function setup(answer, { replicas = ['8062'], version = '1.99', submittedAt = 1000, state = () => ({ Status: 'COMPLETE' }) } = {}) {
     const namespace = randomUUID(), jobs = createJobStore({ database, namespace }), store = createCopyCheckStore({ database, namespace });
     const insert = (at, targets = replicas) => {
       const job = {
@@ -23,34 +23,54 @@ test('copy check of accepted deployments', async t => {
       };
       return jobs.insert(job).then(() => job);
     };
-    const job = await insert(submittedAt), asked = [];
+    const job = await insert(submittedAt), asked = [], states = [];
     const monitor = createCopyMonitor({
       store, loadJob: jobs.get, leRoot: `https://tenant.example/d2l/api/le/${version}`,
-      api: { async read(url) { const query = new URL(url).searchParams; asked.push(query); return answer(query.get('destinationOrgUnitId'), query); } },
+      api: { async read(url) { const [, replica, copy] = /\/import\/(\d+)\/copy\/(\d+)$/.exec(new URL(url).pathname) ?? []; if (copy) { states.push([replica, copy]); return state(replica, copy); } const query = new URL(url).searchParams; asked.push(query); return answer(query.get('destinationOrgUnitId'), query); } },
     });
     const check = async () => { const requested = await store.request(await store.attach(await jobs.get(job.id, 'me'))); while (await monitor.tick()); return requested; };
     const results = async () => (await store.attach({ id: job.id })).copyMonitor;
-    return { job, jobs, store, monitor, asked, insert, check, results };
+    return { job, jobs, store, monitor, asked, states, insert, check, results };
   }
   const logs = (...messages) => ({ Objects: messages.map(Message => ({ CopyCourseJobId: 88, Message })), Next: null });
 
-  await t.test('only the full-copy message for the same two courses counts as copied', async () => {
+  await t.test('the status of the copy decides, whatever the language of its log', async () => {
+    for (const [answer, Status, expected] of [
+      [logs('Toda la información se copió correctamente de la orgUnitId: 9532 a la orgUnitId: 8062'), 'COMPLETE', 'Copied successfully'],
+      [logs('すべて'), 'COMPLETE', 'Copied successfully'],
+      [logs(`${COPIED}8062`), 'COMPLETE_WITH_ERRORS', 'COMPLETE_WITH_ERRORS'],
+      [logs('Copy Org Unit Job Created and Queued'), 'PENDING', 'PENDING'],
+      [logs('Beginning copy now.'), 'PROCESSING', 'PROCESSING'],
+      [logs('a'), 'FAILED', 'FAILED'],
+      [logs('a'), 'CANCELLED', 'CANCELLED'],
+      [logs('a'), 'SOMETHING_NEW', 'Monitoring unavailable'],
+    ]) {
+      const s = await setup(() => answer, { state: () => ({ Status }) });
+      assert.equal(await s.check(), true);
+      assert.equal((await s.results())['8062'].status, expected);
+      assert.deepEqual(s.states, [['8062', '88']]);
+    }
+  });
+
+  await t.test('without exactly one copy there is no status to ask for', async () => {
     for (const [answer, expected] of [
-      [logs(`${COPIED}8062`), 'Copied successfully'],
-      // What a real site in English writes, newest first.
-      [logs('Copy is now complete.', 'All data copied successfully from orgUnitId: 9532 to orgUnitId: 8062', 'Rubrics Successfully Copied', 'Starting copy of orgUnitId: 9532 to orgUnitId: 8062'), 'Copied successfully'],
-      [logs('All data copied successfully from orgUnitId: 8062 to orgUnitId: 9532'), 'Copy logs available — completion unconfirmed'],
-      [logs('Rubrics Successfully Copied', 'Starting copy of orgUnitId: 9532 to orgUnitId: 8062'), 'Copy logs available — completion unconfirmed'],
-      [logs(`${COPIED}8063`), 'Copy logs available — completion unconfirmed'],
-      [logs('Copy completed'), 'Copy logs available — completion unconfirmed'],
       [logs(), 'Awaiting copy logs'],
       [{ ...logs(`${COPIED}8062`), Next: '/d2l/api/le/1.99/ccb/logs?bookmark=again' }, 'Unable to match copy logs'], // never ends
       [{ Objects: [{ CopyCourseJobId: 1, Message: 'a' }, { CopyCourseJobId: 2, Message: 'a' }] }, 'Unable to match copy logs'],
       [{ unexpected: true }, 'Monitoring unavailable'],
     ]) {
       const s = await setup(() => answer);
-      assert.equal(await s.check(), true);
+      await s.check();
       assert.equal((await s.results())['8062'].status, expected);
+      assert.deepEqual(s.states, []);
+    }
+  });
+
+  await t.test('a copy whose status is refused or not found is not called waiting', async () => {
+    for (const status of [403, 404]) {
+      const s = await setup(() => logs('a'), { state: () => { throw { status }; } });
+      await s.check();
+      assert.equal((await s.results())['8062'].status, 'Monitoring unavailable');
     }
   });
 
@@ -67,7 +87,7 @@ test('copy check of accepted deployments', async t => {
       await s.check();
       assert.equal((await s.results())['8062'].status, expected);
     }
-    const old = await setup(() => assert.fail('must not ask'), { version: '1.90' });
+    const old = await setup(() => assert.fail('must not ask'), { version: '1.96' });
     await old.check();
     assert.equal((await old.results())['8062'].status, 'Monitoring unavailable');
     const secret = await setup(() => logs('Bearer private-token user@example.com'));
@@ -108,7 +128,7 @@ test('copy check of accepted deployments', async t => {
     assert.equal(await s.monitor.tick(), false);
     await database.query(`UPDATE jobs_job SET status = 'activated' WHERE id = $1`, [s.job.id]);
     s.asked.length = 0;
-    const again = createCopyMonitor({ store: s.store, loadJob: s.jobs.get, leRoot: 'https://tenant.example/d2l/api/le/1.99', api: { read: async url => logs(COPIED + new URL(url).searchParams.get('destinationOrgUnitId')) } });
+    const again = createCopyMonitor({ store: s.store, loadJob: s.jobs.get, leRoot: 'https://tenant.example/d2l/api/le/1.99', api: { read: async url => (/\/copy\/88$/.test(url) ? { Status: 'COMPLETE' } : logs('a')) } });
     await again.tick();
     assert.equal((await s.store.summary(s.job.id)).copied, 30);
   });

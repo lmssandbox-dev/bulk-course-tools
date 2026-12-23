@@ -2,7 +2,7 @@
 import { html, nothing } from 'lit';
 import { save, upload } from '../api.js';
 import { count, serverText, t } from '../i18n.js';
-import { alert, copyHistoryLink, go, header, Page, steps, table } from '../parts.js';
+import { alert, go, header, Page, steps, table } from '../parts.js';
 
 const MAX_BYTES = 5 * 1024 * 1024, MAX_ROWS = 10000;
 
@@ -22,7 +22,7 @@ async function inspect(file, headers) {
 }
 
 class Setup extends Page {
-  static properties = { tool: { attribute: false }, server: { attribute: false }, copyHistory: { attribute: false }, file: { state: true }, rows: { state: true }, error: { state: true }, sending: { state: true } };
+  static properties = { tool: { attribute: false }, server: { attribute: false }, file: { state: true }, rows: { state: true }, error: { state: true }, sending: { state: true } };
 
   willUpdate(changed) { if (changed.has('tool')) { this.file = this.error = null; this.sending = false; } }
   async #choose(file) {
@@ -44,7 +44,7 @@ class Setup extends Page {
   render() {
     const { tool } = this;
     return html`
-      ${header({ crumbs: [[t(tool.name)]], title: t(tool.name), text: t(tool.intro), actions: html`${copyHistoryLink(tool, this.copyHistory)}<d2l-button-subtle text=${t('How this works')} icon="tier1:help" @click=${() => this.confirm('help')}></d2l-button-subtle>` })}
+      ${header({ crumbs: [[t(tool.name)]], title: t(tool.name), text: t(tool.intro), actions: html`<d2l-button-subtle text=${t('How this works')} icon="tier1:help" @click=${() => this.confirm('help')}></d2l-button-subtle>` })}
       ${steps(tool.steps, 0)}
       ${this.server.enabled ? nothing : alert('warning', t('Not available with the current Brightspace permissions.'))}
       <div class="split">

@@ -494,10 +494,11 @@
   "View Copy Course History in Brightspace": "Ver el historial de copias en Brightspace",
   "Could not check": "No se pudo verificar",
   "Brightspace has no record of this copy yet. Check again in a few minutes.": "Brightspace aún no tiene registro de esta copia. Verifica de nuevo en unos minutos.",
-  "Brightspace started this copy and has not reported its end. Check again in a few minutes.": "Brightspace inició esta copia y no ha informado que terminó. Verifica de nuevo en unos minutos.",
   "The copy records do not match this deployment clearly. Look at it in Brightspace.": "Los registros de copia no coinciden claramente con esta implementación. Revísala en Brightspace.",
   "The Service User needs permission to view course-copy logs.": "El usuario de servicio necesita permiso para ver los registros de copia de cursos.",
-  "Copy logs require LE 1.91 or later.": "Los registros de copia requieren LE 1.91 o posterior.",
+  "The copy check requires LE 1.97 or later.": "La verificación de copias requiere LE 1.97 o posterior.",
   "Copy log lookup returned HTTP {0}.": "La consulta de los registros de copia devolvió HTTP {0}.",
-  "Copy log lookup failed or returned an unexpected response.": "La consulta de los registros de copia falló o devolvió una respuesta inesperada."
+  "Copy log lookup failed or returned an unexpected response.": "La consulta de los registros de copia falló o devolvió una respuesta inesperada.",
+  "The copy history in Brightspace shows what happened.": "El historial de copias en Brightspace muestra qué pasó.",
+  "Check the copies again to get the result.": "Verifica las copias de nuevo para obtener el resultado."
 }

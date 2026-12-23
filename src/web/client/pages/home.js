@@ -9,7 +9,7 @@ import { TOOLS } from '../tools/index.js';
 export function summary(job) {
   const tool = TOOLS[job.tool], { counts, processed, total } = job.progress;
   if (!counts) return ACTIVE.includes(job.status) ? checkingText(job.progress) : '';
-  const done = counts.created ?? counts.updated ?? (job.tool === 'course-copy' ? counts.submitted ?? 0 : counts.submitted ?? 0);
+  const done = counts.created ?? counts.updated ?? (job.tool === 'course-copy' ? counts.complete : counts.submitted) ?? 0;
   return tool.progress(ACTIVE.includes(job.status) ? processed : done + (counts.unchanged ?? 0), total);
 }
 export const jobColumns = () => [
