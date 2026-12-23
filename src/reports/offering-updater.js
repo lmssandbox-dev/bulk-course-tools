@@ -21,7 +21,7 @@ function rows(job) {
     const { changed = [], problems = [], group } = job.confirmedAt ? results(tasks.get(row.row), !['queued', 'running'].includes(job.status)) : {};
     return row.changes.map(({ key, from, to }) => {
       const problem = problems.find(state => state.keys.includes(key)), status = !job.confirmedAt ? 'eligible' : changed.includes(key) ? 'updated' : problem?.status ?? group;
-      const message = problem ? problem.detail || (status === 'notAttempted' ? 'Not started because the job was cancelled.' : '') : '';
+      const message = problem ? [problem.detail, problem.said && `Brightspace: ${problem.said}`].filter(Boolean).join(' ') || (status === 'notAttempted' ? 'Not started because the job was cancelled.' : '') : '';
       return { failed: Boolean(problem), cells: [...start, LABEL[key], valueOf(key, from, true), valueOf(key, to), status, message, warnings] };
     });
   });

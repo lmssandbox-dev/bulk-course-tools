@@ -731,12 +731,13 @@
   "One or more existing semesters, separated by |, such as 2027-1|2027-2. They replace all the current ones, so to add one, list the current ones too.": "Uno o más semestres que ya existen, separados por |, por ejemplo 2027-1|2027-2. Reemplazan a todos los actuales; para agregar uno, incluye también los actuales.",
   "SemesterCode has no code in it.": "SemesterCode no tiene ningún código.",
   "The semesters of this course changed after the check, so they were left as they are. Upload the file again.": "Los semestres de este curso cambiaron después de la verificación, por eso quedaron como están. Carga el archivo de nuevo.",
-  "The service user has no permission to change the semesters of a course.": "El usuario de servicio no tiene permiso para cambiar los semestres de un curso.",
   "Only some of the new semesters were added, and no old one was removed. Look at the course in Brightspace.": "Solo se agregaron algunos de los semestres nuevos, y no se quitó ninguno anterior. Revisa el curso en Brightspace.",
   "It is not clear whether the new semesters were added. Look at the course in Brightspace.": "No está claro si se agregaron los semestres nuevos. Revisa el curso en Brightspace.",
   "The course is in the new semesters, but an old one was not removed. Remove it in Brightspace.": "El curso está en los semestres nuevos, pero no se quitó uno anterior. Quítalo en Brightspace.",
   "Brightspace could not read the semesters of this course (HTTP {0}). Nothing was sent.": "Brightspace no pudo leer los semestres de este curso (HTTP {0}). No se envió nada.",
   "Brightspace did not answer. The semesters of this course could not be read, and nothing was sent.": "Brightspace no respondió. No se pudieron leer los semestres de este curso y no se envió nada.",
   "Brightspace did not answer. This course could not be read, and nothing was sent.": "Brightspace no respondió. No se pudo leer este curso y no se envió nada.",
-  "Brightspace did not add the new semester (HTTP 400). The service user probably has no permission to attach courses to a semester. No semester was removed.": "Brightspace no agregó el semestre nuevo (HTTP 400). Probablemente el usuario de servicio no tiene permiso para asociar cursos a un semestre. No se quitó ningún semestre."
+  "Brightspace did not add the new semester (HTTP 400). The service user probably has no permission to attach courses to a semester. No semester was removed.": "Brightspace no agregó el semestre nuevo (HTTP 400). Probablemente el usuario de servicio no tiene permiso para asociar cursos a un semestre. No se quitó ningún semestre.",
+  "Brightspace did not allow the semester change. Either the service user may not edit the organization structure, or the access of the app has no scope for it. No semester was removed.": "Brightspace no permitió el cambio de semestre. O el usuario de servicio no puede editar la estructura de la organización, o el acceso de la aplicación no tiene el alcance necesario. No se quitó ningún semestre.",
+  "Answer from Brightspace: {0}": "Respuesta de Brightspace: {0}"
 }
