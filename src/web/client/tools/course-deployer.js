@@ -20,7 +20,7 @@ function copyStatus(line) {
 }
 
 export default {
-  id: 'course-deployer', copies: true, icon: 'tier3:classes', name: 'Deploy to replicas', description: 'Replace the content of replica courses with a source course.',
+  id: 'course-deployer', copies: true, icon: 'tier3:classes', name: 'Deploy source to replicas', description: 'Replace the content of replica courses with a source course.',
   intro: 'Replace everything inside replica courses with the content of their source course. Nothing changes until you confirm in step 2.',
   steps: ['Upload file', 'Check courses', 'Deploy'], fileLabel: 'Source courses and replicas, CSV file', checkButton: 'Check courses',
   columns: [['SourceOrgUnitCode', 'The code of the source course'], ['ReplicaOrgUnitCode', 'The code of the course to replace, one per row']],

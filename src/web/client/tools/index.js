@@ -6,4 +6,4 @@ import creator from './course-creator.js';
 import deployer from './course-deployer.js';
 import offerings from './offering-creator.js';
 
-export const TOOLS = Object.fromEntries([creator, offerings, copy, dates, deployer].map(tool => [tool.id, tool]));
+export const TOOLS = Object.fromEntries([creator, offerings, dates, copy, deployer].map(tool => [tool.id, tool]));

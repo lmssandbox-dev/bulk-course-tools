@@ -153,7 +153,7 @@
   "Dates must satisfy Start < Due <= End, including Discussion Topics.": "As datas devem atender a Início < Entrega <= Término, incluindo os tópicos de discussão.",
   "Dates must satisfy Start <= Due <= End.": "As datas devem atender a Início <= Entrega <= Término.",
   "Deploy": "Implantar",
-  "Deploy to replicas": "Implantar em réplicas",
+  "Deploy source to replicas": "Implantar origem em réplicas",
   "Deploy to {0} course": "Implantar em {0} curso",
   "Deploy to {0} courses": "Implantar em {0} cursos",
   "Deployed": "Implantado",
