@@ -2,6 +2,7 @@
 
 const { id } = require('../../shared/id');
 const { atLeast } = require('../../api/client');
+const { deploymentDiagnostics } = require('../course-deployer/diagnostics');
 const { saidBy } = require('../offering-updater/client');
 
 // The answers with which Brightspace says that it created nothing. A 404 is not one of them: when an
@@ -9,8 +10,18 @@ const { saidBy } = require('../offering-updater/client');
 const REJECTED = [400, 401, 403, 429];
 const STATES = ['PENDING', 'PROCESSING', 'COMPLETE', 'COMPLETE_WITH_ERRORS', 'FAILED', 'CANCELLED'];
 
-// D2L documents the answer only as "a JSON block containing the org unit ID".
-const newId = data => id(data !== null && typeof data === 'object' ? data.OrgUnitId ?? data.Identifier : data);
+// D2L documents the answer only as "a JSON block containing the org unit ID", without its field.
+function newId(data) {
+  if (data === null || typeof data !== 'object') return id(data);
+  return id(Object.entries(data).find(([key]) => /^(orgunitid|identifier)$/i.test(key))?.[1]);
+}
+// What came back, for a person to read: an answer the app cannot read, a refusal, or why there was none.
+function describe(response, error, token) {
+  if (error.response) return saidBy(error, token);
+  if (!response) return `No HTTP answer${/^[A-Z_]{3,40}$/.test(error.code ?? '') ? ` (${error.code})` : ''}`;
+  const { responseDetails = '' } = deploymentDiagnostics({ data: JSON.stringify(response.data) ?? '' }, token);
+  return `HTTP ${response.status}: ${responseDetails.slice(0, 500) || 'unreadable content'}`;
+}
 
 function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
   return {
@@ -26,17 +37,18 @@ function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
     //   said     the answer in Brightspace's own words, without secrets
     //   fatal    the next requests would have the same problem
     //   problem  they might: the job stops after a few of these in a row
+    // An 'uncertain' answer can still be settled by looking for the new code (see jobs.js).
     async reoffer(task, beforeSend) {
       if (!atLeast(lpVersion, '1.60')) throw Object.assign(new Error('Course Re-offer requires LP API 1.60 or later.'), { code: 'LP_VERSION_UNSUPPORTED' });
       let token;
       try { token = await oauth.getAccessToken(); } catch { return { status: 'failed', submissionAttempted: false, fatal: true, message: 'Authentication failed; creation was not sent.' }; }
       await beforeSend();
+      let response;
       try {
-        const response = await http({
+        response = await http({
           method: 'POST', url: `${lpRoot}/sourceCourses/${id(task.SourceId)}/reofferCourse`, timeout: 30000, maxRedirects: 0, headers: { Authorization: `Bearer ${token}` },
           data: { Name: task.Name, Code: task.Code, IsActive: task.IsActive, StartDate: task.StartDate, EndDate: task.EndDate, Semesters: task.SemesterId ? [Number(id(task.SemesterId))] : null },
         });
-        if (response.status !== 200) throw new Error('Unexpected re-offer response');
         const orgUnitId = newId(response.data);
         if (!Number.isSafeInteger(Number(orgUnitId))) throw new Error('Invalid returned org unit ID');
         return { status: 'created', orgUnitId, submissionAttempted: true };
@@ -44,12 +56,12 @@ function createReofferClient({ api, http, oauth, lpRoot, leRoot, lpVersion }) {
         if (error.persistenceFailure) throw error; // the rate limit could not be saved: not an answer of Brightspace
         const status = error.response?.status ?? error.status, rejected = REJECTED.includes(status);
         return {
-          status: rejected ? 'failed' : 'uncertain', submissionAttempted: true, httpStatus: Number.isInteger(status) ? status : null, said: saidBy(error, token),
+          status: rejected ? 'failed' : 'uncertain', submissionAttempted: true, httpStatus: Number.isInteger(status) ? status : null, said: describe(response, error, token),
           fatal: [401, 429].includes(status), problem: status === 403 || !rejected,
           message: status === 403 ? 'The service user has no permission to re-offer this source course.'
             : status === 400 ? 'Brightspace refused the data of this row (HTTP 400).'
               : rejected ? `Brightspace refused the request (HTTP ${status}).`
-                : 'No clear answer from Brightspace. Look for this code in Brightspace first; the request is not repeated.',
+                : 'No clear answer from Brightspace, and no new offering with this code and name was found. Look for it in Brightspace first; the request is not repeated.',
         };
       }
     },

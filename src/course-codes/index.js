@@ -63,7 +63,7 @@ function createCourseCodes({ api, lpRoot, now = Date.now }) {
       },
     };
   }
-  return { find };
+  return { find, search };
 }
 
 module.exports = { createCourseCodes };

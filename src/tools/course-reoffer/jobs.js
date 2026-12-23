@@ -19,6 +19,7 @@ const WORKERS = 8, CONFIRM_WITHIN_MS = 30 * 60 * 1000, PROGRESS_MS = 1000;
 const MAX_PROBLEMS = 5;                    // in a row, before the job starts nothing new
 const WATCHERS = 2;                        // copies asked about at a time while offerings are still being created
 const TURN_MS = 2000, FIRST_CHECK_MS = 4000, MAX_CHECK_MS = 60000; // each copy is asked about less and less often
+const LOOKUPS = 3, LOOKUP_MS = 2000;       // after an unclear answer, how often the new code is looked for
 const QUIET_MS = 10 * 60 * 1000;           // nothing was created and no copy has ended for this long: stop waiting
 const CLOCK_MARGIN_MS = 60 * 60 * 1000;    // the clock of Brightspace may be behind ours
 
@@ -66,6 +67,18 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
     }
     if (units.all(row.code).length) throw new Error('This offering code already exists in Brightspace. The existing course is not changed.');
     if (row.endsAt && Date.parse(row.endsAt) <= now()) row.warnings.push({ type: 'ended', date: row.endsAt });
+  }
+
+  // Whether an offering exists after an unclear answer. Its code was free at the check, so a course
+  // offering that now has this code and this name is the one that was asked for.
+  async function findCreated(task) {
+    for (let attempt = 1; ; attempt++) {
+      let units = [];
+      try { units = await courseCodes.search(task.Code, async () => {}); } catch (error) { if (error.persistenceFailure) throw error; }
+      if (units.length === 1 && typeOf(units[0]) === 'courseoffering' && units[0].Name.trim() === task.Name) return units[0].Identifier;
+      if (units.length || attempt >= LOOKUPS) return null;
+      await delay(LOOKUP_MS);
+    }
   }
 
   return {
@@ -148,8 +161,9 @@ function createReofferJobs({ client, courseCodes, now = Date.now, delay = ms => 
           await renew();
           const sentAt = now();
           await record(index, { status: 'uncertain', submissionIntent: true, message: 'Creation outcome unconfirmed. Check Brightspace before retrying.' });
-          const { orgUnitId, fatal, problem, ...result } = await client.reoffer(task, () => renew());
-          if (result.status === 'created') {
+          const { orgUnitId: answered, fatal, problem, ...result } = await client.reoffer(task, () => renew());
+          const orgUnitId = answered ?? (result.status === 'uncertain' ? await findCreated(task) : null);
+          if (orgUnitId) {
             problems = 0; movedAt = now();
             await record(index, { status: 'created', submissionAttempted: true, CreatedOrgUnitId: orgUnitId, sentAt, copy: { status: 'WAITING' } });
             follow(index);
