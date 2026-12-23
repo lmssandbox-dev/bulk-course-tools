@@ -81,7 +81,7 @@ export default {
   // The new templates come first, so they have a bar of their own.
   runningBefore({ templateSummary: { created = 0, failed = 0, uncertain = 0, notAttempted = 0, total = 0 } = {} }) {
     const bad = failed + uncertain + notAttempted;
-    return total ? html`<d2l-progress size="small" label=${[t('New templates: {0} of {1}', number(created + bad), number(total)), bad ? t('{0} not created', number(bad)) : ''].filter(Boolean).join(', ')} value=${created + bad} max=${total}></d2l-progress>` : nothing;
+    return total ? html`<d2l-progress label=${[t('New templates: {0} of {1}', number(created + bad), number(total)), bad ? t('{0} not created', number(bad)) : ''].filter(Boolean).join(', ')} value=${created + bad} max=${total}></d2l-progress>` : nothing;
   },
   finished: (c, total) => t('{0} of {1} offerings were created', number(c.done), number(total)),
   finishedText: ({ templateSummary: { created = 0, total = 0 } = {} }) => (total ? t('{0} of {1} new templates were created.', number(created), number(total)) : ''),
