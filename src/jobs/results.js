@@ -9,6 +9,7 @@
 //   done       finished
 //   attention  failed, not attempted, or without a clear answer
 //
+// A line with `kinds` can be asked for by what it changes, and `previous` holds the values it replaces.
 // A line can also be in a second list (`also`), and a tool can have lines that are not rows, in a
 // group of its own. The page keeps both out of its totals (src/web/client/pages/job.js).
 //
@@ -33,14 +34,14 @@ function createResults({ store }) {
     return last.lines;
   }
   return {
-    async page(job, tool, { group, offset, limit }) {
+    async page(job, tool, { group, kind, offset, limit }) {
       const lines = await linesOf(job, tool), counts = {}, states = {};
       for (const line of lines) {
         for (const name of line.also ? [line.group, line.also] : [line.group]) counts[name] = (counts[name] ?? 0) + 1;
         (states[line.group] ??= {})[line.status] = (states[line.group][line.status] ?? 0) + 1;
       }
-      const chosen = group ? lines.filter(line => line.group === group || line.also === group) : lines;
-      return { counts, states, retry: lines.filter(line => line.retry).length, total: chosen.length, items: chosen.slice(offset, offset + limit).map(({ input: _input, ...line }) => line) };
+      const chosen = lines.filter(line => (!group || line.group === group || line.also === group) && (!kind || line.kinds?.includes(kind)));
+      return { counts, states, retry: lines.filter(line => line.retry).length, total: chosen.length, items: chosen.slice(offset, offset + limit).map(({ input: _input, previous: _previous, ...line }) => line) };
     },
     // The rows to correct, in the format of the upload. Rows with an unclear answer are not in it:
     // sending them again could do the same thing twice.
@@ -49,6 +50,8 @@ function createResults({ store }) {
       for (const line of await linesOf(job, tool)) if (line.retry) seen.set(line.row, line.input);
       return toCsv([tool.view.headers, ...seen.values()]);
     },
+    // The values a job replaces, in the format of the upload, so a new job can put them back.
+    previousCsv: async (job, tool) => toCsv([tool.view.headers, ...(await linesOf(job, tool)).filter(line => line.previous).map(line => line.previous)]),
   };
 }
 

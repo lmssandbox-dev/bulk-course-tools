@@ -169,4 +169,4 @@ function createOfferingJobs({ client, courseCodes, now = Date.now }) {
   };
 }
 
-module.exports = { HEADERS, createOfferingJobs, isSending };
+module.exports = { HEADERS, NOT_A_SEMESTER, typeOf, createOfferingJobs, isSending };

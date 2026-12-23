@@ -9,6 +9,7 @@
 //   GET  /tools/:tool/jobs/:id/items/:list    rows, courses or tasks, in pages
 //   GET  /tools/:tool/jobs/:id/results       the lines a page shows, by group, in pages
 //   GET  /tools/:tool/jobs/:id/retry         the rows to correct, as a CSV to upload again
+//   GET  /tools/:tool/jobs/:id/previous      the values the job replaces, as a CSV to upload again
 //   POST /tools/:tool/jobs/:id/:action        confirm, cancel, or an action of the tool
 //   GET  /tools/:tool/jobs/:id/report         CSV report; only=failed for the rows to look at
 //
@@ -98,12 +99,16 @@ function createJobRoutes({ engine, store, tools, now = Date.now }) {
   });
 
   routes.get('/tools/:tool/jobs/:id/results', findJob, async (req, res) => {
-    const { offset, limit, group } = req.query;
-    res.json(await results.page(req.job, req.tool, { group: typeof group === 'string' && group ? group : undefined, offset: whole(offset, 0, 1e6), limit: whole(limit, 50, 200) || 50 }));
+    const { offset, limit, group, kind } = req.query;
+    res.json(await results.page(req.job, req.tool, { group: typeof group === 'string' && group ? group : undefined, kind: typeof kind === 'string' && kind ? kind : undefined, offset: whole(offset, 0, 1e6), limit: whole(limit, 50, 200) || 50 }));
   });
 
   routes.get('/tools/:tool/jobs/:id/retry', findJob, async (req, res) => {
     res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${req.tool.id}-rows-to-fix.csv"` }).send(await results.retryCsv(req.job, req.tool));
+  });
+
+  routes.get('/tools/:tool/jobs/:id/previous', findJob, async (req, res) => {
+    res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${req.tool.id}-old-values.csv"` }).send(await results.previousCsv(req.job, req.tool));
   });
 
   routes.get('/tools/:tool/jobs/:id/report', findJob, async (req, res) => {

@@ -62,3 +62,12 @@ d2l-labs-file-uploader { max-width: none; }
 .note p { margin: 4px 0 0; }
 .row > .d2l-body-small { margin: 0 !important; }
 .cards p { color: var(--d2l-color-ferrite); }
+/* What changes in an offering: what, now, an arrow, after. */
+.changes > div { display: grid; grid-template-columns: minmax(0, 24fr) minmax(0, 36fr) 20px minmax(0, 40fr); gap: 0 12px; align-items: start; }
+.changes > div + div { border-top: 1px solid var(--d2l-color-gypsum); margin-top: 8px; padding-top: 8px; }
+.changes d2l-icon { margin-top: 3px; }
+.show { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.show .d2l-input-label { margin: 0; width: auto; }
+.back > div { flex: 1 1 480px; min-width: 0; }
+.back p { margin-bottom: 0 !important; }
+.note { font-size: 0.8rem; line-height: 1.2rem; }

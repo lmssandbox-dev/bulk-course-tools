@@ -23,12 +23,15 @@ SUBJECTS.forEach((name, i) => {
   add(100 + i, `${code}-SRC`, `${name}, source course`, 2, 'Source Course');
   for (let n = 1; n <= 12; n++) add(1000 + i * 100 + n, `${code}-S${String(n).padStart(2, '0')}`, `${name}, section ${n}`, 3, 'Course Offering');
 });
-const inactive = new Set(), quizzes = new Map(), copies = new Map();
+const inactive = new Set(), settings = new Map(), parents = new Map(), quizzes = new Map(), copies = new Map();
 let nextId = 9000;
 const quizzesOf = id => quizzes.get(id) ?? quizzes.set(id, ['Week 1 quiz', 'Week 2 quiz', 'Final exam'].map((Name, i) => ({ ...structuredClone(require('../test/fixtures/quiz-write.json')), QuizId: Number(id) * 10 + i, Name, StartDate: i === 1 ? null : '2026-08-03T11:00:00.000Z', DueDate: '2026-08-10T02:59:00.000Z', EndDate: '2026-08-12T02:59:00.000Z' }))).get(id);
 
 const lp = '/d2l/api/lp/1.60', le = '/d2l/api/le/1.97';
-const course = id => ({ ...units.get(id), IsActive: !inactive.has(id), StartDate: null, EndDate: null, Description: { Html: '', Text: '' }, CanSelfRegister: false, LocaleId: null, ForceLocale: false, ShowAddressBook: true });
+// Every offering is in its template, a department and, except for the open courses of section 12, a semester.
+const parentsOf = id => parents.get(id) ?? parents.set(id, new Set(['10', '20', ...(Number(id) % 100 === 12 ? [] : ['30'])])).get(id);
+const semesterOf = id => { const unit = units.get([...parentsOf(id)].find(parent => units.get(parent)?.Type.Code === 'Período')); return unit ? { Identifier: unit.Identifier, Name: unit.Name, Code: unit.Code } : null; };
+const course = id => ({ ...units.get(id), IsActive: !inactive.has(id), StartDate: '2027-02-01T11:00:00.000Z', EndDate: '2027-07-01T02:59:00.000Z', ...settings.get(id), Semester: semesterOf(id), Description: { Html: '', Text: '' }, CanSelfRegister: false, LocaleId: null, ForceLocale: false, ShowAddressBook: true });
 const product = (ProductCode, version) => ({ ProductCode, LatestVersion: version, SupportedVersions: [version] });
 const routes = {
   [`GET ${lp}/orgstructure/`]: ({ query }) => ({ PagingInfo: { HasMoreItems: false }, Items: [...units.values()].filter(unit => unit.Code === query.get('exactOrgUnitCode')) }),
@@ -37,7 +40,16 @@ const routes = {
   [`POST ${lp}/coursetemplates/`]: ({ data }) => { if (/FAIL/.test(data.Code)) return { httpError: 403 }; add(++nextId, data.Code, data.Name, 4, 'Course Template'); return units.get(String(nextId)); },
   [`POST ${lp}/courses/`]: ({ data }) => { if (/FAIL/.test(data.Code)) return { httpError: 400 }; if (/LOST/.test(data.Code)) return { httpError: 500 }; add(++nextId, data.Code, data.Name, 3, 'Course Offering'); if (!data.IsActive) inactive.add(String(nextId)); return units.get(String(nextId)); },
   [`GET ${lp}/courses/{id}`]: ({ params: [id] }) => (units.has(id) ? course(id) : { httpError: 404 }),
-  [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => { if (data.IsActive) inactive.delete(id); else inactive.add(id); return null; },
+  [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => {
+    if (/-S11$/.test(units.get(id).Code)) return { httpError: 403 }; // section 11 refuses every update
+    if (data.IsActive) inactive.delete(id); else inactive.add(id);
+    units.get(id).Name = data.Name;
+    settings.set(id, Object.fromEntries(['StartDate', 'EndDate'].filter(key => data[key]).map(key => [key, data[key]])));
+    return null;
+  },
+  [`GET ${lp}/orgstructure/{id}/parents/`]: ({ params: [id] }) => [...parentsOf(id)].map(parent => units.get(parent)),
+  [`POST ${lp}/orgstructure/{id}/parents/`]: ({ params: [id], data }) => { parentsOf(id).add(String(data)); return null; },
+  [`DELETE ${lp}/orgstructure/{id}/parents/{parent}`]: ({ params: [id, parent] }) => { parentsOf(id).delete(parent); return null; },
   [`POST ${lp}/sourceCourses/{id}/deploy`]: () => ++nextId,
   [`GET ${le}/ccb/logs`]: ({ query }) => ({ Next: null, Objects: [{ CopyCourseJobId: 5, Message: `All data copied successfully from orgUnitId: ${query.get('sourceOrgUnitId')} to orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
   [`GET ${lp}/organization/info`]: () => ({ Identifier: '1', Name: 'Demo site', TimeZone: 'America/Sao_Paulo' }),

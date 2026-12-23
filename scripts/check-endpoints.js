@@ -8,6 +8,7 @@ const required = [
   ['lp-source-course-create', 'src/tools/course-creator/client.js'], ['lp-course-offering-create', 'src/tools/offering-creator/client.js'], ['lp-course-template-create', 'src/tools/offering-creator/client.js'],
   ['lp-source-course-deploy', 'src/tools/course-deployer/client.js'],
   ['lp-course-status-put', 'src/tools/course-deployer/client.js'], ['lp-orgstructure-list', 'src/course-codes/index.js'],
+  ['lp-course-status-put', 'src/tools/offering-updater/client.js'], ['lp-orgstructure-parents-get', 'src/tools/offering-updater/client.js'], ['lp-orgstructure-parent-add', 'src/tools/offering-updater/client.js'], ['lp-orgstructure-parent-remove', 'src/tools/offering-updater/client.js'],
   ['le-assignment-list', 'src/tools/activity-dates/activities/assignments.js'],
   ['le-quiz-list', 'src/tools/activity-dates/activities/quizzes.js'], ['le-discussion-forums', 'src/tools/activity-dates/activities/discussions.js'],
   ['le-course-copy-submit', 'src/tools/course-copy/client.js'], ['le-course-copy-status', 'src/tools/course-copy/client.js'],

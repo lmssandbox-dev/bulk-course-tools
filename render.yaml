@@ -44,7 +44,7 @@ services:
       - key: D2L_TOKEN_URL
         value: https://auth.brightspace.com/core/connect/token
       - key: D2L_SCOPE
-        value: "core:*:* organizations:organization:read orgunits:course:create orgunits:course:read orgunits:course:update orgunits:coursetemplate:create orgunits:sourcecourses:write manageCourses:deploy:manage dropbox:folders:read dropbox:folders:write quizzing:quizzes:read quizzing:quizzes:write discussions:forums:readonly discussions:topics:readonly discussions:topics:manage"
+        value: "core:*:* organizations:organization:read organizations:organization:create organizations:organization:delete orgunits:course:create orgunits:course:read orgunits:course:update orgunits:coursetemplate:create orgunits:sourcecourses:write manageCourses:deploy:manage dropbox:folders:read dropbox:folders:write quizzing:quizzes:read quizzing:quizzes:write discussions:forums:readonly discussions:topics:readonly discussions:topics:manage"
       - key: D2L_LP_VERSION
         value: "1.60"
       - key: D2L_LE_VERSION

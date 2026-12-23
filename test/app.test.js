@@ -16,27 +16,32 @@ const { HEADERS } = require('../src/tools/course-creator/jobs');
 const freePort = () => new Promise(resolve => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const DEPLOY = 'SourceOrgUnitCode,ReplicaOrgUnitCode\n', COPY = 'OriginOrgUnitCode,DestinationOrgUnitCode\n', DATES = 'OrgUnitCode\n';
 const OFFERINGS = require('../src/tools/offering-creator/csv').HEADERS.join(',');
-const SCOPE = 'orgunits:course:create orgunits:coursetemplate:create orgunits:sourcecourses:write organizations:organization:read manageCourses:deploy:manage orgunits:course:read,update dropbox:folders:read,write quizzing:quizzes:read,write discussions:topics:read,manage discussions:forums:read';
+const UPDATES = require('../src/tools/offering-updater/csv').HEADERS.join(',');
+const SCOPE = 'organizations:organization:create,delete orgunits:course:create orgunits:coursetemplate:create orgunits:sourcecourses:write organizations:organization:read manageCourses:deploy:manage orgunits:course:read,update dropbox:folders:read,write quizzing:quizzes:read,write discussions:topics:read,manage discussions:forums:read';
 
 test('Bulk Course Tools', async t => {
   const database = await testDatabase(t, { schema: false }), port = await freePort(), tool = `http://127.0.0.1:${port}`;
   const platform = await startPlatform(t, { toolKeys: async () => (await fetch(`${tool}/d2l-api/jwks`)).json() });
 
   // ---- what this Brightspace holds ----
-  const units = { 10: ['T1', 4, 'Course Template'], 100: ['SRC', 2, 'Source Course'], 201: ['R1', 3, 'Course Offering'], 202: ['R2', 3, 'Course Offering'], 300: ['SCI', 5, 'Department'], 301: ['2027-1', 6, 'Semester'] };
+  const units = { 10: ['T1', 4, 'Course Template'], 100: ['SRC', 2, 'Source Course'], 201: ['R1', 3, 'Course Offering'], 202: ['R2', 3, 'Course Offering'], 300: ['SCI', 5, 'Department'], 301: ['2027-1', 6, 'Semester'], 302: ['2027-2', 6, 'Semester'], 401: ['U1', 3, 'Course Offering'], 402: ['U2', 3, 'Course Offering'] };
+  const parents = { 401: new Set(['10', '300', '301']) }, changed = {};
   const unit = id => units[id] && { Identifier: String(id), Code: units[id][0], Name: `Unit ${id}`, Type: { Id: units[id][1], Code: units[id][2] } };
-  const active = { 201: true, 202: true }, created = [], offered = [];
+  const active = { 201: true, 202: true, 401: true, 402: false }, created = [], offered = [];
   const quiz = { QuizId: 7, Name: 'Final exam', StartDate: null, DueDate: null, EndDate: null, ...require('./fixtures/quiz-write.json'), };
   let copyStatus = 'PROCESSING', nextFailure = null;
   const lp = '/d2l/api/lp/1.60', le = '/d2l/api/le/1.97';
-  const course = id => ({ ...unit(id), IsActive: active[id], StartDate: null, EndDate: null, Description: { Html: '', Text: '' }, CanSelfRegister: false, LocaleId: null, ForceLocale: false, ShowAddressBook: true });
+  const course = id => ({ ...unit(id), IsActive: active[id], StartDate: null, EndDate: null, Description: { Html: '', Text: '' }, CanSelfRegister: false, LocaleId: null, ForceLocale: false, ShowAddressBook: true, Semester: parents[id]?.has('301') ? { Identifier: '301', Code: '2027-1', Name: 'Unit 301' } : null, ...changed[id] });
   const api = createBrightspaceApi({ tokens: platform.tokens, routes: {
     [`GET ${lp}/orgstructure/`]: ({ query }) => ({ PagingInfo: { HasMoreItems: false }, Items: Object.keys(units).map(unit).filter(u => u.Code === query.get('exactOrgUnitCode')) }),
     [`POST ${lp}/sourceCourses/`]: ({ data }) => { if (nextFailure) { const httpError = nextFailure; nextFailure = null; return { httpError }; } created.push(data); const id = 900 + created.length; units[id] = [data.Code, 2, 'Source Course']; return { OrgUnitId: id }; },
     [`POST ${lp}/coursetemplates/`]: ({ data }) => { units[800] = [data.Code, 4, 'Course Template']; return unit(800); },
     [`POST ${lp}/courses/`]: ({ data }) => { const id = 810 + offered.push(data); units[id] = [data.Code, 3, 'Course Offering']; return unit(id); },
     [`GET ${lp}/courses/{id}`]: ({ params: [id] }) => course(id),
-    [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => { active[id] = data.IsActive; return null; },
+    [`PUT ${lp}/courses/{id}`]: ({ params: [id], data }) => { active[id] = data.IsActive; if (id === '401') changed[id] = { Name: data.Name, EndDate: data.EndDate }; return null; },
+    [`GET ${lp}/orgstructure/{id}/parents/`]: ({ params: [id] }) => [...parents[id]].map(unit),
+    [`POST ${lp}/orgstructure/{id}/parents/`]: ({ params: [id], data }) => { parents[id].add(String(data)); return null; },
+    [`DELETE ${lp}/orgstructure/{id}/parents/{parent}`]: ({ params: [id, parent] }) => { parents[id].delete(parent); return null; },
     [`POST ${lp}/sourceCourses/{id}/deploy`]: ({ data }) => { assert.ok(data.TargetCourseOfferingIds.every(id => active[id] === false)); return 77; },
     [`GET ${le}/ccb/logs`]: ({ query }) => ({ Next: null, Objects: [{ CopyCourseJobId: 5, Message: `All data copied successfully from orgUnitId: ${query.get('sourceOrgUnitId')} to orgUnitId: ${query.get('destinationOrgUnitId')}` }] }),
     [`GET ${lp}/organization/info`]: () => ({ Identifier: '6606', Name: 'Test site', TimeZone: 'America/Sao_Paulo' }),
@@ -99,7 +104,7 @@ test('Bulk Course Tools', async t => {
     assert.equal((await fetch(`${tool}/app/api/jobs`)).status, 401);
     assert.equal((await read('/context')).user.name, 'Ada Lovelace');
     assert.equal((await read('/copy-history')).url, `${new URL(API).origin}/d2l/le/conversion/copy/history/View?ou=6606`);
-    assert.deepEqual((await read('/tools')).tools.map(x => [x.id, x.enabled]), [['course-creator', true], ['offering-creator', true], ['course-copy', true], ['course-deployer', true], ['activity-dates', true]]);
+    assert.deepEqual((await read('/tools')).tools.map(x => [x.id, x.enabled]), [['course-creator', true], ['offering-creator', true], ['offering-updater', true], ['course-copy', true], ['course-deployer', true], ['activity-dates', true]]);
     assert.equal((await call('/nothing')).status, 404);
     assert.equal((await call('/d2l/lp/1.60/users/whoami')).status, 404); // no open door to the API
   });
@@ -190,12 +195,31 @@ test('Bulk Course Tools', async t => {
     assert.equal((await upload('offering-creator', `${OFFERINGS}\na,b,c,,d,,,,`, { timeZone: 'Mars' })).status, 400);
   });
 
+  await t.test('Offering Updater: old and new values, the update, and a file to go back', async () => {
+    const { path, job } = await prepare('offering-updater', `${UPDATES}\nU1,New name,No,,2027-06-30-23-59,2027-2|2027-1,,\nU2,,No,,,,,\nNOPE,,No,,,,,`, { timeZone: 'America/Sao_Paulo' }), before = api.writes().length;
+    assert.equal(job.status, 'ready', JSON.stringify(job));
+    assert.deepEqual([job.updateSummary.inactive, job.updateSummary.semester], [1, 1]);
+    assert.deepEqual((await read(`${path}/results`)).counts, { ready: 1, warnings: 1, unchanged: 1, out: 1 });
+    const { items: [line] } = await read(`${path}/results?group=ready&kind=semester`);
+    assert.deepEqual([line.changes.map(change => change.key), line.previous], [['status', 'name', 'endDate', 'semester'], undefined]);
+    assert.equal((await read(`${path}/results?group=ready&kind=look`)).total, 0);
+    assert.equal((await send(`${path}/confirm`, { confirmUpdate: true })).status, 202);
+    const done = await wait(path, ['completed', 'completedWithErrors']);
+    assert.equal(done.status, 'completed', JSON.stringify(await read(`${path}/results`)));
+    assert.deepEqual([done.progress.counts.updated, done.progress.total], [1, 1]);
+    assert.deepEqual([active[401], changed[401], [...parents[401]]], [false, { Name: 'New name', EndDate: '2027-07-01T02:59:00.000Z' }, ['10', '300', '301', '302']]);
+    assert.deepEqual(api.writes().slice(before).map(call => call.method), ['PUT', 'POST']);
+    assert.match(await (await call(`${path}/previous`)).text(), /"U1","Unit 401","Yes","","","2027-1","",""$/);
+    assert.equal((await report(path)).length, 7); // one line per change, and the two other rows
+    assert.equal((await upload('offering-updater', 'OfferingCode,Semester\nU1,x')).status, 400);
+  });
+
   await t.test('a database from before this tool accepts it after a start', async () => {
     await database.query("ALTER TABLE jobs_job DROP CONSTRAINT jobs_job_tool_check");
-    await database.query("ALTER TABLE jobs_job ADD CONSTRAINT jobs_job_tool_check CHECK (tool IN ('course-creator', 'course-copy', 'course-deployer', 'activity-dates')) NOT VALID");
+    await database.query("ALTER TABLE jobs_job ADD CONSTRAINT jobs_job_tool_check CHECK (tool IN ('course-creator', 'offering-creator', 'course-copy', 'course-deployer', 'activity-dates')) NOT VALID");
     await database.applySchema([require.resolve('../src/jobs/schema.sql')]);
     const { rows: [{ definition }] } = await database.query("SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conname = 'jobs_job_tool_check'");
-    assert.match(definition, /offering-creator/);
+    assert.match(definition, /offering-updater/);
     await database.applySchema([require.resolve('../src/jobs/schema.sql')]); // and again, as at every start
   });
 
@@ -206,7 +230,7 @@ test('Bulk Course Tools', async t => {
     const done = await wait(path, ['activated', 'activationWithErrors', 'failed']);
     assert.equal(done.status, 'activated', JSON.stringify(done));
     assert.equal(done.deploymentSummary.submitted, 2);
-    assert.deepEqual(active, { 201: true, 202: true });
+    assert.deepEqual([active[201], active[202]], [true, true]);
     assert.equal((await send(`${path}/check-copies`)).status, 202);
     for (let i = 0; i < 100 && (await read(path)).copyCheck?.status !== 'completed'; i++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal((await read(path)).copyCheck.copied, 2);
@@ -253,13 +277,13 @@ test('Bulk Course Tools', async t => {
 
   await t.test('jobs of all tools in one list; other people see none of them', async () => {
     const mine = await read('/jobs?limit=2');
-    assert.equal(mine.total, 7);
+    assert.equal(mine.total, 8);
     assert.equal(mine.jobs.length, 2);
     assert.equal((await read('/jobs?tool=course-creator')).total, 3);
-    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 5);
+    assert.equal((await read('/jobs?status=activated,completed&file=COURSES')).total, 6);
     const other = await platform.launch(tool, { sub: 'user-2' }), { id } = mine.jobs[0];
     assert.equal((await (await call('/jobs', { as: other.ltik })).json()).total, 0);
-    for (const path of ['', '/items/tasks', '/results', '/retry', '/report']) assert.equal((await call(`/tools/activity-dates/jobs/${id}${path}`, { as: other.ltik })).status, 404);
+    for (const path of ['', '/items/tasks', '/results', '/retry', '/previous', '/report']) assert.equal((await call(`/tools/activity-dates/jobs/${id}${path}`, { as: other.ltik })).status, 404);
     assert.equal((await send(`/tools/activity-dates/jobs/${id}/cancel`, {}, { as: other.ltik })).status, 404);
     assert.equal((await call('/tools/course-copy/jobs/not-an-id')).status, 404);
     assert.equal((await call(`/tools/course-copy/jobs/${id}`)).status, 404); // the job of another tool
@@ -270,6 +294,7 @@ test('Bulk Course Tools', async t => {
     const files = {
       'course-creator': `${HEADERS.join(',')}\n${rows(i => `N${i}${pad},LARGE-${i},T1`)}`,
       'offering-creator': `${OFFERINGS}\n${rows(i => `N${i}${pad},LARGE-${i},T1,,SCI,,,,`)}`,
+      'offering-updater': `OfferingCode,NewName\n${rows(i => `LARGE-${i},N${pad}`)}`,
       'course-copy': COPY + rows(i => `A,${pad}${i}`),
       'course-deployer': DEPLOY + rows(i => `A,${pad}${i}`),
       'activity-dates': DATES + rows(i => `${pad}${i}`),
@@ -287,10 +312,10 @@ test('Bulk Course Tools', async t => {
   await t.test('a checked job can be cancelled in every tool, and then never runs', async () => {
     const dates = { timeZone: 'America/Sao_Paulo', scheduleMode: 'uniform', activityTypes: 'quiz', start: '2028-02-01T08:00', due: '2028-02-10T23:59', end: '2028-02-12T23:59' };
     const files = {
-      'course-creator': [`${HEADERS.join(',')}\nWaiting,WAIT-1,T1`, {}], 'offering-creator': [`${OFFERINGS}\nWaiting,WAIT-2,T1,,,,,,`, {}],
+      'course-creator': [`${HEADERS.join(',')}\nWaiting,WAIT-1,T1`, {}], 'offering-creator': [`${OFFERINGS}\nWaiting,WAIT-2,T1,,,,,,`, {}], 'offering-updater': ['OfferingCode,Active\nU2,Yes', {}],
       'course-copy': [`${COPY}R1,R2`, { copyMode: 'all' }], 'course-deployer': [`${DEPLOY}SRC,R1`, {}], 'activity-dates': [`${DATES}R1\n`, dates],
     };
-    const { tools } = await read('/tools'), writes = () => api.calls.filter(call => ['POST', 'PUT'].includes(call.method)).length;
+    const { tools } = await read('/tools'), writes = () => api.calls.filter(call => ['POST', 'PUT', 'DELETE'].includes(call.method)).length;
     for (const [id, [csv, fields]] of Object.entries(files)) {
       const { path, job } = await prepare(id, csv, fields), before = writes();
       assert.equal(job.status, 'ready', `${id}: ${JSON.stringify(job)}`);
