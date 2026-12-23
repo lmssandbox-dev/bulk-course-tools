@@ -7,9 +7,9 @@ PostgreSQL database on Neon.
 |---|---|---|
 | Course Creator | Creates Source Courses in existing course templates | `SourceCourseName, SourceCourseCode, TemplateCode` |
 | Offering Creator | Creates empty course offerings, and the course templates they need when those do not exist | `OfferingName, OfferingCode, TemplateCode, TemplateName, DepartmentCode, SemesterCode, StartDate, EndDate, Active` |
+| Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitCode` |
 | Course Copy | Copies all or chosen components from one course to another | `OriginOrgUnitCode, DestinationOrgUnitCode` |
 | Course Deployer | Deploys a Source Course to its replicas: deactivate, deploy, activate | `SourceOrgUnitCode, ReplicaOrgUnitCode` |
-| Activity Dates | Sets the dates of assignments, quizzes and discussion topics | `OrgUnitCode` |
 
 Courses and templates are always given by org code, never by Brightspace id. A file can have 10,000 rows and 5 MB. Every job is the same: upload, preview (only reads),
 confirmation, work in the background, report as CSV.
