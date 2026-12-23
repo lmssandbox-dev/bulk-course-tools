@@ -56,6 +56,12 @@ test('dates are read in the chosen time zone', async () => {
   assert.throws(() => setup().jobs.create({ csv: csv([{}]), timeZone: 'Mars' }), { code: 'INVALID_DATE' });
 });
 
+test('a date is read without the first zero of the hour, as Google Sheets writes it', async () => {
+  const job = await setup().plan([{ StartDate: '2027-01-01 8:00', EndDate: '2027-12-31 18:00', Active: 'no' }, { StartDate: '2027-01-01 08:00' }, { StartDate: '2027-1-1 8:00' }, { StartDate: '2027-01-01 8:0' }]);
+  assert.deepEqual(job.rows.map(row => row.startsAt ?? row.status), ['2027-01-01T11:00:00.000Z', '2027-01-01T11:00:00.000Z', 'invalid', 'invalid']);
+  assert.deepEqual([job.rows[0].endsAt, job.rows[0].isActive], ['2027-12-31T21:00:00.000Z', false]);
+});
+
 test('every row that cannot be created is left out with its reason', async () => {
   const cases = [
     [{ OfferingName: '' }, /required/], [{ TemplateCode: '' }, /required/],

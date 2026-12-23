@@ -26,11 +26,12 @@ function parseOfferingCsv(text) {
 }
 
 // The one accepted format, yyyy-mm-dd hh:mm, read in the zone of the job. Empty means no date.
+// Google Sheets writes 08:00 as 8:00, which can mean only one time.
 function readDate(column, value, zone) {
   if (!value) return null;
-  const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(value);
+  const match = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2})$/.exec(value);
   if (!match) throw new Error(`${column} "${value.slice(0, 60)}" is not in the right format. Write it as yyyy-mm-dd hh:mm, such as 2027-02-01 08:00.`);
-  try { return localDateToUtc(`${match[1]}T${match[2]}`, zone); } catch (error) {
+  try { return localDateToUtc(`${match[1]}T${match[2].padStart(5, '0')}`, zone); } catch (error) {
     if (/because the clocks change/.test(error.message)) throw new Error(`${column} "${value}" is not a clear time in ${zone}, because the clocks change then. Choose another time.`);
     throw new Error(`${column} "${value}" is not a date and time that exists.`);
   }
