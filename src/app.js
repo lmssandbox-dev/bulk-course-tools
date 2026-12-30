@@ -58,7 +58,9 @@ async function createApp(config, { http = axios } = {}) {
   };
 
   const { app } = lti;
-  app.get('/health', (_req, res) => res.json({ ok: true })); // no database: Render asks often, and Neon must be able to sleep
+  // No database: Render asks often, and Neon must be able to sleep. Any site may read the answer, because the
+  // waiting page in Brightspace asks here until the app is awake; it says nothing but "ok".
+  app.get('/health', (_req, res) => res.set({ 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }).json({ ok: true }));
   app.get('/health/database', async (_req, res) => {
     try { await database.query('SELECT 1'); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); }
   });

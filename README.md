@@ -187,6 +187,8 @@ Good to know:
   Course Creator 7 minutes, Course Copy 7, Course Deployer about 15, Activity Dates about 30 with three
   activities per course. Most of Deployer's time goes into making each replica inactive and active again,
   because Brightspace refuses to deploy to an active course.
+- A waiting page in Brightspace can ask `/health` until the app is awake and then open the launch link. That
+  is why `/health`, and no other address, can be read from any site.
 - Neon's free database sleeps when idle. `/health` does not use it, so the health check does not keep
   it awake. `/health/database` checks it on request.
 - `D2L_API_ALLOWED_ROLES` is `Administrator` in `render.yaml`. The tools act as the service user, so

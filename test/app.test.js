@@ -120,7 +120,10 @@ test('Bulk Course Tools', async t => {
   });
 
   await t.test('health answers without the database; keys and separate tables', async () => {
-    assert.deepEqual(await (await fetch(`${tool}/health`)).json(), { ok: true });
+    const health = await fetch(`${tool}/health`, { headers: { origin: 'https://brightspace.example' } });
+    assert.deepEqual(await health.json(), { ok: true });
+    assert.equal(health.headers.get('access-control-allow-origin'), '*'); // the waiting page in Brightspace reads it
+    assert.equal((await fetch(`${tool}/app/api/jobs`)).headers.get('access-control-allow-origin'), null); // and nothing else
     assert.equal((await fetch(`${tool}/health/database`)).status, 200);
     const [key] = (await (await fetch(`${tool}/d2l-api/jwks`)).json()).keys;
     assert.equal(key.d, undefined);
